@@ -1,30 +1,40 @@
 import SwiftUI
 
 struct AccountsView: View {
-    @State private var accounts = SocialPlatform.allCases.map { SocialAccount(platform: $0, username: "Not connected", connected: false) }
+    @State private var selectedPlatform: SocialPlatform?
+    @State private var showIntegrationNotice = false
+
     var body: some View {
         NavigationStack {
             List {
                 Section {
-                    Text("Connect your networks to prepare multi-post publishing. Account authorization will be added with the Social Hub integration.")
-                        .font(.subheadline).foregroundStyle(.secondary)
+                    VStack(alignment: .leading, spacing: 8) {
+                        Label("Your social accounts", systemImage: "person.2.crop.square.stack").font(.headline)
+                        Text("Link your networks to use the multi-post composer. Account authorization is not yet wired to the backend.")
+                            .font(.subheadline).foregroundStyle(.secondary)
+                    }.padding(.vertical, 6)
                 }
-                Section("Social networks") {
-                    ForEach(accounts.indices, id: \.self) { index in
+                Section("Supported destinations") {
+                    ForEach(SocialPlatform.allCases) { platform in
                         HStack(spacing: 12) {
-                            Image(systemName: accounts[index].platform.symbol).font(.title2).foregroundStyle(accounts[index].platform.tint).frame(width: 40, height: 40).background(accounts[index].platform.tint.opacity(0.1)).clipShape(RoundedRectangle(cornerRadius: 12))
-                            VStack(alignment: .leading) {
-                                Text(accounts[index].platform.rawValue).font(.headline)
-                                Text(accounts[index].username).font(.caption).foregroundStyle(.secondary)
+                            Image(systemName: platform.symbol).font(.title2).foregroundStyle(platform.tint)
+                                .frame(width: 42, height: 42).background(platform.tint.opacity(0.12)).clipShape(RoundedRectangle(cornerRadius: 12))
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(platform.rawValue).font(.headline)
+                                Text("Not connected").font(.caption).foregroundStyle(.secondary)
                             }
                             Spacer()
-                            Button(accounts[index].connected ? "Connected" : "Connect") {
-                                // OAuth flow is not configured in this repository yet.
-                            }.font(.subheadline.weight(.semibold)).buttonStyle(.bordered).disabled(true)
-                        }.padding(.vertical, 5)
+                            Button("Connect") { selectedPlatform = platform }
+                                .font(.subheadline.weight(.semibold)).buttonStyle(.bordered)
+                        }.padding(.vertical, 4)
                     }
                 }
             }.navigationTitle("Accounts")
+        }
+        .alert(item: $selectedPlatform) { platform in
+            Alert(title: Text("Connect \(platform.rawValue)?"),
+                  message: Text("OAuth and account linking are not yet configured in this iOS build. The connection button is a placeholder and won't open a login or link an account."),
+                  dismissButton: .default(Text("OK")))
         }
     }
 }
