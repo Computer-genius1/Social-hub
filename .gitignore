@@ -1,0 +1,15 @@
+# Generated Xcode files and artifacts
+*.xcodeproj
+*.xcworkspace
+DerivedData/
+build/
+dist/
+*.ipa
+*.xcarchive
+*.dSYM
+*.dSYM.zip
+
+# Local signing
+*.mobileprovision
+*.p12
+*.cer
