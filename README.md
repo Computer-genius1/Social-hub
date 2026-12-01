@@ -4,17 +4,25 @@ Native SwiftUI port of Social Hub, with a multi-platform composer designed to pu
 
 ## Project status
 - Native SwiftUI app foundation and navigation.
-- Dashboard, account connections, composer, activity, and settings views.
-- Multi-post composer supports selecting multiple platforms and one **Post to selected** action.
-- Publishing adapters are intentionally marked as integration work: no live social API credentials or backend endpoints are available in this repository yet. Demo mode never claims to have published a real post.
+- Dashboard, accounts, multi-post composer, activity, and settings screens.
+- Composer supports selecting multiple destinations and a single **Post to selected** action.
+- Publishing is demo-only until the Social Hub backend/platform connectors are configured. It never falsely reports that a real post was sent.
 
-## Setup
-Open `SocialHub.xcodeproj` in Xcode (project generation is planned using XcodeGen; see `project.yml`). Minimum target: iOS 16. SwiftUI.
+## Generate and open the Xcode project
+1. Install [Xcode](https://developer.apple.com/xcode/) and [XcodeGen](https://github.com/yonaskolb/XcodeGen).
+2. From the repository root, run `xcodegen generate`.
+3. Open the generated `SocialHub.xcodeproj` in Xcode.
+4. Select an iPhone simulator or device and build/run.
 
-## Publishing architecture
-The composer creates a single post draft with selected destinations. A future backend/API adapter should fan that draft out to each destination, report per-platform success/failure, and support retrying failed destinations without duplicating successful posts. Credential storage should use Keychain; secrets must never be committed.
+Minimum target: iOS 16.
+
+## Multi-post publishing design
+- Create one draft, select several destination platforms, tap the publish action once.
+- A backend adapter fans out the draft to each destination and returns per-platform statuses.
+- Store credentials securely (Keychain or server-side token storage); never commit secrets.
+- Use an idempotency key and destination-specific retry logic so retrying failures does not duplicate successful posts.
 
 ## Screens
 Dashboard · Accounts · Create · Activity · Settings
 
-This is an initial native implementation. Screenshots and Android source are not available in the repository yet, so visual parity and exact feature parity will be refined when those materials are available.
+This is the initial native implementation. Android screenshots/source and API details are not present in this repository yet, so exact parity and live integrations are future work.
