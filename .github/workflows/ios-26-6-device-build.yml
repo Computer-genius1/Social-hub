@@ -3,6 +3,8 @@ name: Social Hub iOS 26.6 Device Build
 on:
   push:
     branches: [ios-26-6-device-build]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 jobs:
