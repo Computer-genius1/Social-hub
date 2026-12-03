@@ -1,0 +1,61 @@
+name: Social Hub iOS 26.6 Device Build
+
+on:
+  push:
+    branches: [ios-26-6-device-build]
+  workflow_dispatch:
+
+jobs:
+  iphone-device-build:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select Xcode 26.6
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: '26.6'
+
+      - name: Verify Xcode and iOS SDK
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+          SDK_VERSION="$(xcrun --sdk iphoneos --show-sdk-version)"
+          if [ "$SDK_VERSION" != "26.6" ]; then
+            echo "::error::Expected iOS SDK 26.6, found $SDK_VERSION"
+            exit 1
+          fi
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build Social Hub for physical iPhone
+        run: |
+          xcodebuild \
+            -project SocialHub.xcodeproj \
+            -scheme SocialHub \
+            -sdk iphoneos \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build/DerivedData \
+            ARCHS=arm64 \
+            ONLY_ACTIVE_ARCH=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
+      - name: Package unsigned IPA
+        run: |
+          mkdir -p build/IPA/Payload
+          cp -R build/DerivedData/Build/Products/Release-iphoneos/SocialHub.app build/IPA/Payload/
+          cd build/IPA
+          /usr/bin/zip -r ../SocialHub-iOS-26.6-ARM64-unsigned.ipa Payload
+
+      - name: Upload iPhone build
+        uses: actions/upload-artifact@v4
+        with:
+          name: SocialHub-iOS-26.6-ARM64-unsigned-IPA
+          path: build/SocialHub-iOS-26.6-ARM64-unsigned.ipa
+          retention-days: 14
