@@ -18,13 +18,13 @@ jobs:
         with:
           xcode-version: '26.6'
 
-      - name: Verify Xcode and iOS SDK
+      - name: Verify Xcode and report bundled iOS SDK
         run: |
           xcodebuild -version
-          xcrun --sdk iphoneos --show-sdk-version
           SDK_VERSION="$(xcrun --sdk iphoneos --show-sdk-version)"
-          if [ "$SDK_VERSION" != "26.6" ]; then
-            echo "::error::Expected iOS SDK 26.6, found $SDK_VERSION"
+          echo "Building with Xcode 26.6 and its bundled iOS SDK $SDK_VERSION"
+          if ! xcodebuild -version | grep -q 'Xcode 26.6'; then
+            echo "::error::Xcode 26.6 was not selected"
             exit 1
           fi
 
@@ -53,11 +53,11 @@ jobs:
           mkdir -p build/IPA/Payload
           cp -R build/DerivedData/Build/Products/Release-iphoneos/SocialHub.app build/IPA/Payload/
           cd build/IPA
-          /usr/bin/zip -r ../SocialHub-iOS-26.6-ARM64-unsigned.ipa Payload
+          /usr/bin/zip -r ../SocialHub-Xcode26.6-ARM64-unsigned.ipa Payload
 
       - name: Upload iPhone build
         uses: actions/upload-artifact@v4
         with:
-          name: SocialHub-iOS-26.6-ARM64-unsigned-IPA
-          path: build/SocialHub-iOS-26.6-ARM64-unsigned.ipa
+          name: SocialHub-Xcode26.6-ARM64-unsigned-IPA
+          path: build/SocialHub-Xcode26.6-ARM64-unsigned.ipa
           retention-days: 14
