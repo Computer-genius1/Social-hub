@@ -15,94 +15,180 @@ struct ComposerView: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("One post, many platforms").font(.title2.bold())
-                        Text("Create once, choose your destinations, and share with one tap.")
-                            .font(.subheadline).foregroundStyle(.secondary)
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 20) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("One message. More reach.")
+                            .font(.title2.weight(.bold))
+                        Text("Create your post, then choose every platform where you'd like to share it.")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
                     }
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text("Your message").font(.headline)
-                        TextEditor(text: $text)
-                            .frame(minHeight: 160)
-                            .padding(8)
-                            .scrollContentBackground(.hidden)
-                            .background(Color(uiColor: .secondarySystemBackground))
-                            .clipShape(RoundedRectangle(cornerRadius: 14))
-                            .accessibilityLabel("Post message")
+
+                    VStack(alignment: .leading, spacing: 13) {
                         HStack {
-                            Text("\(text.count) / \(maxCharacters)").foregroundStyle(.secondary)
+                            Label("Your post", systemImage: "text.alignleft")
+                                .font(.headline)
                             Spacer()
-                            if text.count > maxCharacters { Text("Limit exceeded").foregroundStyle(.red) }
-                        }.font(.caption)
-                        PhotosPicker(selection: $selectedPhotos, maxSelectionCount: 10, matching: .images) {
-                            Label("Add photos", systemImage: "photo.on.rectangle.angled")
-                                .font(.subheadline.weight(.medium))
+                            Text("\(text.count) / \(maxCharacters)")
+                                .font(.caption.monospacedDigit())
+                                .foregroundStyle(text.count > maxCharacters ? .red : .secondary)
                         }
+
+                        ZStack(alignment: .topLeading) {
+                            if text.isEmpty {
+                                Text("What's on your mind?")
+                                    .font(.body)
+                                    .foregroundStyle(.tertiary)
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 16)
+                            }
+                            TextEditor(text: $text)
+                                .frame(minHeight: 150)
+                                .padding(5)
+                                .scrollContentBackground(.hidden)
+                                .accessibilityLabel("Post message")
+                        }
+                        .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 14))
+                        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(.quaternary, lineWidth: 1))
+
+                        PhotosPicker(selection: $selectedPhotos, maxSelectionCount: 10, matching: .images) {
+                            Label("Add photos", systemImage: "photo.badge.plus")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(.indigo)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 12)
+                                .background(Color.indigo.opacity(0.08), in: RoundedRectangle(cornerRadius: 13))
+                        }
+
                         if !photoImages.isEmpty {
-                            ScrollView(.horizontal) {
+                            ScrollView(.horizontal, showsIndicators: false) {
                                 HStack(spacing: 10) {
                                     ForEach(photoImages.indices, id: \.self) { i in
-                                        Image(uiImage: photoImages[i]).resizable().scaledToFill()
-                                            .frame(width: 90, height: 90).clipShape(RoundedRectangle(cornerRadius: 12))
+                                        Image(uiImage: photoImages[i])
+                                            .resizable()
+                                            .scaledToFill()
+                                            .frame(width: 88, height: 88)
+                                            .clipShape(RoundedRectangle(cornerRadius: 13))
                                             .overlay(alignment: .topTrailing) {
-                                                Button { photoImages.remove(at: i); photoData.remove(at: i) } label: {
-                                                    Image(systemName: "xmark.circle.fill").symbolRenderingMode(.palette)
-                                                        .foregroundStyle(.white, .black.opacity(0.65))
-                                                }.padding(5)
+                                                Button {
+                                                    photoImages.remove(at: i)
+                                                    photoData.remove(at: i)
+                                                } label: {
+                                                    Image(systemName: "xmark.circle.fill")
+                                                        .symbolRenderingMode(.palette)
+                                                        .foregroundStyle(.white, .black.opacity(0.7))
+                                                        .font(.title3)
+                                                }
+                                                .padding(5)
+                                                .accessibilityLabel("Remove photo")
                                             }
                                     }
                                 }
                             }
                         }
                     }
-                    VStack(alignment: .leading, spacing: 12) {
-                        HStack {
-                            Text("Destinations").font(.headline)
+                    .padding(16)
+                    .background(.background, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(.quaternary, lineWidth: 1))
+
+                    VStack(alignment: .leading, spacing: 13) {
+                        HStack(alignment: .firstTextBaseline) {
+                            Text("Share to")
+                                .font(.headline)
                             Spacer()
                             Button(destinations.count == SocialPlatform.allCases.count ? "Clear all" : "Select all") {
-                                if destinations.count == SocialPlatform.allCases.count { destinations.removeAll() }
-                                else { destinations = Set(SocialPlatform.allCases) }
-                            }.font(.subheadline)
+                                if destinations.count == SocialPlatform.allCases.count {
+                                    destinations.removeAll()
+                                } else {
+                                    destinations = Set(SocialPlatform.allCases)
+                                }
+                            }
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.indigo)
                         }
-                        Text("Select every account where you want this content to go.")
-                            .font(.caption).foregroundStyle(.secondary)
+                        Text("Choose one or more destinations.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+
                         ForEach(SocialPlatform.allCases) { platform in
                             Button {
-                                if destinations.contains(platform) { destinations.remove(platform) }
-                                else { destinations.insert(platform) }
+                                if destinations.contains(platform) {
+                                    destinations.remove(platform)
+                                } else {
+                                    destinations.insert(platform)
+                                }
                             } label: {
                                 HStack(spacing: 12) {
-                                    Image(systemName: platform.symbol).foregroundStyle(platform.tint)
-                                        .frame(width: 38, height: 38).background(platform.tint.opacity(0.12)).clipShape(RoundedRectangle(cornerRadius: 11))
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(platform.rawValue).foregroundStyle(.primary).font(.body.weight(.medium))
-                                        Text("Not connected yet").foregroundStyle(.secondary).font(.caption)
+                                    Image(systemName: platform.symbol)
+                                        .font(.headline)
+                                        .foregroundStyle(platform.tint)
+                                        .frame(width: 40, height: 40)
+                                        .background(platform.tint.opacity(0.11), in: RoundedRectangle(cornerRadius: 12))
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(platform.rawValue)
+                                            .font(.subheadline.weight(.semibold))
+                                            .foregroundStyle(.primary)
+                                        Text("Account not connected")
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
                                     }
                                     Spacer()
                                     Image(systemName: destinations.contains(platform) ? "checkmark.circle.fill" : "circle")
-                                        .foregroundStyle(destinations.contains(platform) ? .indigo : .secondary).font(.title3)
-                                }.contentShape(Rectangle()).padding(.vertical, 3)
-                            }.buttonStyle(.plain)
+                                        .font(.title3)
+                                        .foregroundStyle(destinations.contains(platform) ? .indigo : .tertiary)
+                                }
+                                .contentShape(Rectangle())
+                                .padding(.vertical, 3)
+                            }
+                            .buttonStyle(.plain)
+                            if platform != SocialPlatform.allCases.last {
+                                Divider().padding(.leading, 52)
+                            }
                         }
-                    }.padding().background(.regularMaterial).clipShape(RoundedRectangle(cornerRadius: 18))
+                    }
+                    .padding(16)
+                    .background(.background, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(.quaternary, lineWidth: 1))
+
                     Button { showConfirm = true } label: {
-                        Label("Post to selected (\(destinations.count))", systemImage: "paperplane.fill")
-                            .font(.headline).frame(maxWidth: .infinity).padding()
-                    }.buttonStyle(.borderedProminent).tint(.indigo)
-                        .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || destinations.isEmpty || text.count > maxCharacters)
-                    Text("Demo mode: no real posts will be sent until account authorization and the Social Hub publishing API are connected.")
-                        .font(.caption).foregroundStyle(.secondary)
-                }.padding()
-            }.navigationTitle("Create").navigationBarTitleDisplayMode(.inline)
+                        HStack(spacing: 10) {
+                            Image(systemName: "paperplane.fill")
+                            Text("Post to selected (\(destinations.count))")
+                        }
+                        .font(.headline)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 16)
+                        .foregroundStyle(.white)
+                        .background(
+                            LinearGradient(colors: [.indigo, .purple], startPoint: .leading, endPoint: .trailing),
+                            in: RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        )
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || destinations.isEmpty || text.count > maxCharacters)
+                    .opacity(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || destinations.isEmpty || text.count > maxCharacters ? 0.45 : 1)
+
+                    Label("Preview mode · Nothing will be published yet", systemImage: "info.circle")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .center)
+                }
+                .padding(18)
+            }
+            .background(Color(uiColor: .systemGroupedBackground))
+            .navigationTitle("Create")
+            .navigationBarTitleDisplayMode(.large)
+            .scrollDismissesKeyboard(.interactively)
         }
         .onAppear {
             text = savedText
             destinations = Set(savedDestinations.split(separator: ",").compactMap { SocialPlatform(rawValue: String($0)) })
         }
         .onChange(of: text) { newValue in savedText = newValue }
-        .onChange(of: destinations) { newValue in savedDestinations = SocialPlatform.allCases.filter { newValue.contains($0) }.map(\.rawValue).joined(separator: ",") }
+        .onChange(of: destinations) { newValue in
+            savedDestinations = SocialPlatform.allCases.filter { newValue.contains($0) }.map(\.rawValue).joined(separator: ",")
+        }
         .onChange(of: selectedPhotos) { items in
             Task {
                 var newData: [Data] = []
@@ -113,7 +199,10 @@ struct ComposerView: View {
                         newImages.append(image)
                     }
                 }
-                await MainActor.run { photoData = newData; photoImages = newImages }
+                await MainActor.run {
+                    photoData = newData
+                    photoImages = newImages
+                }
             }
         }
         .alert("Ready to post?", isPresented: $showConfirm) {
@@ -122,10 +211,10 @@ struct ComposerView: View {
         } message: {
             Text("You selected \(destinations.count) destination(s). This is a preview; publishing is not connected.")
         }
-        .alert("Demo preview", isPresented: $showDemoMessage) {
+        .alert("Preview only", isPresented: $showDemoMessage) {
             Button("OK", role: .cancel) {}
         } message: {
-            Text("Your post draft is saved locally. No post was sent. Live multi-posting will be enabled when the backend is integrated.")
+            Text("Your draft is saved on this device. No post was sent. Live multi-posting will be enabled when the backend is integrated.")
         }
     }
 }
