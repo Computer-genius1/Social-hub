@@ -117,7 +117,7 @@ struct DashboardView: View {
         HStack {
             VStack(alignment: .leading, spacing: 5) {
                 Text("SOCIAL HUB").font(.caption.weight(.bold)).tracking(1.6).foregroundColor(.secondary)
-                Text("Your social,\\nin one place.")
+                Text("Your social,\nin one place.")
                     .font(.system(size: 32, weight: .bold, design: .rounded))
                     .tracking(-0.7).foregroundColor(.primary)
                     .fixedSize(horizontal: false, vertical: true)
