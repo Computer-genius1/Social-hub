@@ -1,6 +1,7 @@
 import SwiftUI
 import PhotosUI
 import UIKit
+import ImageIO
 
 struct ComposerView: View {
     @AppStorage("socialhub.draft.text") private var savedText = ""
@@ -195,7 +196,7 @@ private struct LegacyPhotoPicker: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> PHPickerViewController {
         var configuration = PHPickerConfiguration(photoLibrary: .shared())
         configuration.filter = .images
-        configuration.selectionLimit = 10
+        configuration.selectionLimit = 4
 
         let picker = PHPickerViewController(configuration: configuration)
         picker.delegate = context.coordinator
@@ -226,10 +227,21 @@ private struct LegacyPhotoPicker: UIViewControllerRepresentable {
                 group.enter()
                 result.itemProvider.loadDataRepresentation(forTypeIdentifier: "public.image") { data, _ in
                     defer { group.leave() }
-                    guard let data = data, let image = UIImage(data: data) else { return }
+                    guard let data = data,
+                          let source = CGImageSourceCreateWithData(data as CFData, nil) else { return }
+
+                    // Downsample camera originals before retaining them in memory.
+                    let options: [CFString: Any] = [
+                        kCGImageSourceCreateThumbnailFromImageAlways: true,
+                        kCGImageSourceCreateThumbnailWithTransform: true,
+                        kCGImageSourceThumbnailMaxPixelSize: 1600
+                    ]
+                    guard let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return }
+                    let image = UIImage(cgImage: cgImage)
+                    guard let optimizedData = image.jpegData(compressionQuality: 0.78) else { return }
 
                     lock.lock()
-                    loadedItems.append((index: index, data: data, image: image))
+                    loadedItems.append((index: index, data: optimizedData, image: image))
                     lock.unlock()
                 }
             }
