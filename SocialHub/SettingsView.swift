@@ -2,8 +2,9 @@ import SwiftUI
 
 struct SettingsView: View {
     @AppStorage("socialhub.appearance") private var appearance = "system"
+
     var body: some View {
-        NavigationStack {
+        NavigationView {
             List {
                 Section("Appearance") {
                     Picker("Theme", selection: $appearance) {
@@ -13,20 +14,31 @@ struct SettingsView: View {
                     }
                 }
                 Section("Social Hub") {
-                    NavigationLink { PrivacyInfoView() } label: { Label("Privacy & security", systemImage: "hand.raised") }
-                    NavigationLink { HelpInfoView() } label: { Label("Help & support", systemImage: "questionmark.circle") }
-                    NavigationLink { AboutInfoView() } label: { Label("About Social Hub", systemImage: "info.circle") }
+                    NavigationLink(destination: PrivacyInfoView()) {
+                        Label("Privacy & security", systemImage: "hand.raised")
+                    }
+                    NavigationLink(destination: HelpInfoView()) {
+                        Label("Help & support", systemImage: "questionmark.circle")
+                    }
+                    NavigationLink(destination: AboutInfoView()) {
+                        Label("About Social Hub", systemImage: "info.circle")
+                    }
                 }
                 Section("Notifications") {
                     Label("Push notifications", systemImage: "bell")
                     Text("Notification delivery will be available after the backend is connected.")
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
                 Section {
-                    Text("Social Hub iOS · Beta development").foregroundStyle(.secondary)
+                    Text("Social Hub iOS · Beta development")
+                        .foregroundStyle(.secondary)
                 }
-            }.navigationTitle("Settings")
-        }.preferredColorScheme(appearance == "system" ? nil : (appearance == "dark" ? .dark : .light))
+            }
+            .navigationTitle("Settings")
+        }
+        .navigationViewStyle(StackNavigationViewStyle())
+        .preferredColorScheme(appearance == "system" ? nil : (appearance == "dark" ? .dark : .light))
     }
 }
 
@@ -41,7 +53,8 @@ struct PrivacyInfoView: View {
             Section("Before beta") {
                 Text("A full privacy review, secure token storage, and backend data-handling disclosure are required before real accounts or publishing are enabled.")
             }
-        }.navigationTitle("Privacy & security")
+        }
+        .navigationTitle("Privacy & security")
     }
 }
 
@@ -55,17 +68,23 @@ struct HelpInfoView: View {
             Section("Beta status") {
                 Text("This build is under active development. Feedback and issue reporting will be added when a beta distribution channel is ready.")
             }
-        }.navigationTitle("Help & support")
+        }
+        .navigationTitle("Help & support")
     }
 }
 
 struct AboutInfoView: View {
     var body: some View {
         VStack(spacing: 14) {
-            Image(systemName: "square.stack.3d.up.fill").font(.system(size: 54)).foregroundStyle(.indigo)
+            Image(systemName: "square.stack.3d.up.fill")
+                .font(.system(size: 54))
+                .foregroundStyle(.indigo)
             Text("Social Hub").font(.largeTitle.bold())
             Text("Native iOS development preview").foregroundStyle(.secondary)
-            Text("Compose once and prepare to share across your connected social platforms.").multilineTextAlignment(.center)
-        }.padding().navigationTitle("About")
+            Text("Compose once and prepare to share across your connected social platforms.")
+                .multilineTextAlignment(.center)
+        }
+        .padding()
+        .navigationTitle("About")
     }
 }
