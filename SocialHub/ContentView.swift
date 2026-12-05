@@ -1,139 +1,154 @@
 import SwiftUI
 
 struct ContentView: View {
-    @State private var tab = 0
+    @State private var selectedTab = 0
+    @AppStorage("socialhub.appearance") private var appearance = "system"
 
     var body: some View {
-        TabView(selection: $tab) {
-            DashboardView(onCompose: { tab = 2 })
-                .tabItem { Label("Home", systemImage: "house.fill") }
-                .tag(0)
+        TabView(selection: $selectedTab) {
+            DashboardView(onCompose: { selectedTab = 2 }, onAccounts: { selectedTab = 1 })
+                .tabItem { Label("Home", systemImage: "house.fill") }.tag(0)
             AccountsView()
-                .tabItem { Label("Accounts", systemImage: "person.2.fill") }
-                .tag(1)
+                .tabItem { Label("Accounts", systemImage: "person.2.fill") }.tag(1)
             ComposerView()
-                .tabItem { Label("Create", systemImage: "plus.square.fill") }
-                .tag(2)
+                .tabItem { Label("Create", systemImage: "square.and.pencil") }.tag(2)
             ActivityView()
-                .tabItem { Label("Activity", systemImage: "bell.fill") }
-                .tag(3)
+                .tabItem { Label("Activity", systemImage: "clock.arrow.circlepath") }.tag(3)
             SettingsView()
-                .tabItem { Label("Settings", systemImage: "gearshape.fill") }
-                .tag(4)
+                .tabItem { Label("Settings", systemImage: "slider.horizontal.3") }.tag(4)
         }
         .tint(.indigo)
+        .preferredColorScheme(appearance == "system" ? nil : (appearance == "dark" ? .dark : .light))
     }
 }
 
 struct DashboardView: View {
-    var onCompose: () -> Void
+    let onCompose: () -> Void
+    let onAccounts: () -> Void
+    private let columns = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
 
     var body: some View {
         NavigationView {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 22) {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text("Good morning")
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
-                            Text("Your social hub")
-                                .font(.largeTitle.bold())
-                        }
-                        Spacer()
-                        Image(systemName: "sparkles")
-                            .font(.title2)
-                            .foregroundStyle(.indigo)
-                    }
-
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 24) {
+                    header
                     Button(action: onCompose) {
-                        HStack(spacing: 12) {
-                            Image(systemName: "square.and.pencil").font(.title2)
-                            VStack(alignment: .leading) {
+                        HStack(spacing: 14) {
+                            Image(systemName: "square.and.pencil").font(.title2.weight(.semibold))
+                                .frame(width: 48, height: 48)
+                                .background(Color.white.opacity(0.16))
+                                .clipShape(RoundedRectangle(cornerRadius: 14))
+                            VStack(alignment: .leading, spacing: 4) {
                                 Text("Create a post").font(.headline)
-                                Text("Share once. Reach everywhere.").font(.caption)
+                                Text("One draft. Your chosen platforms.")
+                                    .font(.subheadline).foregroundColor(.white.opacity(0.82))
                             }
-                            Spacer()
-                            Image(systemName: "arrow.right.circle.fill").font(.title2)
+                            Spacer(minLength: 4)
+                            Image(systemName: "arrow.up.right").font(.headline)
                         }
-                        .padding()
-                        .foregroundColor(.white)
-                        .background(LinearGradient(colors: [.indigo, .purple], startPoint: .leading, endPoint: .trailing))
-                        .clipShape(RoundedRectangle(cornerRadius: 20))
+                        .foregroundColor(.white).padding(18).frame(maxWidth: .infinity, alignment: .leading)
+                        .background(LinearGradient(colors: [.indigo, .purple], startPoint: .topLeading, endPoint: .bottomTrailing))
+                        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(PlainButtonStyle())
+                    .accessibilityHint("Opens the post composer")
 
-                    HStack(spacing: 12) {
-                        MetricCard(title: "Connected", value: "0", symbol: "link")
-                        MetricCard(title: "Posts this week", value: "0", symbol: "paperplane")
+                    VStack(alignment: .leading, spacing: 12) {
+                        sectionTitle("Your workspace", subtitle: "Everything you need to get started")
+                        Button(action: onAccounts) {
+                            HStack(spacing: 13) {
+                                Image(systemName: "person.2.crop.square.stack").font(.title3).foregroundColor(.indigo)
+                                    .frame(width: 44, height: 44).background(Color.indigo.opacity(0.10))
+                                    .clipShape(RoundedRectangle(cornerRadius: 13))
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text("Connect your accounts").font(.headline).foregroundColor(.primary)
+                                    Text("Manage your social destinations").font(.subheadline).foregroundColor(.secondary)
+                                }
+                                Spacer()
+                                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundColor(.secondary)
+                            }
+                            .padding(15).background(Color(UIColor.secondarySystemGroupedBackground))
+                            .clipShape(RoundedRectangle(cornerRadius: 18))
+                        }
+                        .buttonStyle(PlainButtonStyle())
                     }
 
                     VStack(alignment: .leading, spacing: 12) {
-                        Text("Quick start").font(.title3.bold())
-                        QuickRow(icon: "person.2", title: "Connect your accounts", detail: "Bring your social profiles together")
-                        QuickRow(icon: "square.stack", title: "Post to multiple platforms", detail: "Choose destinations in one composer")
-                        QuickRow(icon: "chart.bar", title: "Track your content", detail: "Review activity and performance")
+                        sectionTitle("Made for a better balance", subtitle: "Stay connected with more intention")
+                        LazyVGrid(columns: columns, spacing: 12) {
+                            featureCard("square.stack.3d.up", title: "One composer", detail: "Prepare content for multiple destinations")
+                            featureCard("heart.text.square", title: "Digital wellbeing", detail: "Make room for healthier screen habits")
+                        }
                     }
 
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("Coming online").font(.headline)
-                        Text("This initial build is a native UI preview. Connectors and live analytics will be enabled when the existing Social Hub API/backend is available.")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                    VStack(alignment: .leading, spacing: 12) {
+                        sectionTitle("Your platforms", subtitle: "Destinations available in Social Hub")
+                        LazyVGrid(columns: columns, spacing: 10) {
+                            ForEach(SocialPlatform.allCases) { platform in
+                                HStack(spacing: 9) {
+                                    Image(systemName: platform.symbol).foregroundColor(platform.tint)
+                                    Text(platform.rawValue).font(.subheadline.weight(.medium)).lineLimit(1)
+                                    Spacer(minLength: 0)
+                                }
+                                .padding(12).background(Color(UIColor.secondarySystemGroupedBackground))
+                                .clipShape(RoundedRectangle(cornerRadius: 13))
+                            }
+                        }
                     }
-                    .padding()
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(.thinMaterial)
-                    .clipShape(RoundedRectangle(cornerRadius: 16))
+
+                    HStack(alignment: .top, spacing: 10) {
+                        Image(systemName: "info.circle.fill").foregroundColor(.secondary)
+                        Text("Development preview: account sign-in and live publishing are not connected yet. Your drafts stay on this device.")
+                            .font(.footnote).foregroundColor(.secondary)
+                    }
+                    .padding(14).frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color(UIColor.tertiarySystemGroupedBackground))
+                    .clipShape(RoundedRectangle(cornerRadius: 15))
                 }
-                .padding()
+                .padding(.horizontal, 17).padding(.top, 18).padding(.bottom, 28)
             }
+            .background(Color(UIColor.systemGroupedBackground))
             .navigationBarHidden(true)
         }
         .navigationViewStyle(StackNavigationViewStyle())
     }
-}
 
-struct MetricCard: View {
-    let title: String
-    let value: String
-    let symbol: String
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Image(systemName: symbol).foregroundStyle(.indigo)
-            Text(value).font(.largeTitle.bold())
-            Text(title).font(.caption).foregroundStyle(.secondary)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding()
-        .background(.regularMaterial)
-        .clipShape(RoundedRectangle(cornerRadius: 18))
-    }
-}
-
-struct QuickRow: View {
-    let icon: String
-    let title: String
-    let detail: String
-
-    var body: some View {
-        HStack(spacing: 14) {
-            Image(systemName: icon)
-                .font(.title3)
-                .foregroundStyle(.indigo)
-                .frame(width: 42, height: 42)
-                .background(.indigo.opacity(0.09))
-                .clipShape(RoundedRectangle(cornerRadius: 12))
-            VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(.headline)
-                Text(detail).font(.caption).foregroundStyle(.secondary)
+    private var header: some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 5) {
+                Text("SOCIAL HUB").font(.caption.weight(.bold)).tracking(1.6).foregroundColor(.secondary)
+                Text("Your social,\\nin one place.")
+                    .font(.system(size: 32, weight: .bold, design: .rounded))
+                    .tracking(-0.7).foregroundColor(.primary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             Spacer()
-            Image(systemName: "chevron.right")
-                .font(.caption)
-                .foregroundStyle(.tertiary)
+            Image(systemName: "square.stack.3d.up.fill").font(.title2.weight(.semibold))
+                .foregroundColor(.white).frame(width: 54, height: 54)
+                .background(LinearGradient(colors: [.indigo, .purple], startPoint: .topLeading, endPoint: .bottomTrailing))
+                .clipShape(RoundedRectangle(cornerRadius: 17, style: .continuous))
+                .accessibilityLabel("Social Hub")
         }
-        .padding(.vertical, 4)
+    }
+
+    private func sectionTitle(_ title: String, subtitle: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title).font(.title3.weight(.bold))
+            Text(subtitle).font(.subheadline).foregroundColor(.secondary)
+        }
+    }
+
+    private func featureCard(_ symbol: String, title: String, detail: String) -> some View {
+        VStack(alignment: .leading, spacing: 9) {
+            Image(systemName: symbol).font(.title3).foregroundColor(.indigo)
+                .frame(width: 39, height: 39).background(Color.indigo.opacity(0.10))
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+            Text(title).font(.headline)
+            Text(detail).font(.caption).foregroundColor(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, minHeight: 125, alignment: .leading)
+        .padding(13).background(Color(UIColor.secondarySystemGroupedBackground))
+        .clipShape(RoundedRectangle(cornerRadius: 17))
     }
 }
