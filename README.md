@@ -1,12 +1,18 @@
 # Social Hub — iOS
 
-Native SwiftUI port of Social Hub, with a multi-platform composer designed to publish one post to several connected social accounts from a single action.
+Native SwiftUI port of Social Hub, with a multi-platform composer designed to prepare one post for several selected social destinations from a single action.
 
 ## Project status
 - Native SwiftUI app foundation and navigation.
 - Dashboard, accounts, multi-post composer, activity, and settings screens.
 - Composer supports selecting multiple destinations and a single **Post to selected** action.
 - Publishing is demo-only until the Social Hub backend/platform connectors are configured. It never falsely reports that a real post was sent.
+- iOS 15.0 is the minimum deployment target. Compatibility work uses iOS 15 APIs and guarded newer-OS enhancements.
+
+## Supported iPhone range
+The goal is to support iPhone 6s and newer, including the latest iPhone models, provided the device is running a compatible iOS version. The iPhone 6s can run iOS 15; newer iPhones run the app on the iOS versions supported by those devices. This does not mean newer devices can or should run iOS 15.
+
+See [iOS 15 compatibility notes](docs/IOS15-COMPATIBILITY.md) for API and testing requirements.
 
 ## Generate and open the Xcode project
 1. Install [Xcode](https://developer.apple.com/xcode/) and [XcodeGen](https://github.com/yonaskolb/XcodeGen).
@@ -14,7 +20,7 @@ Native SwiftUI port of Social Hub, with a multi-platform composer designed to pu
 3. Open the generated `SocialHub.xcodeproj` in Xcode.
 4. Select an iPhone simulator or device and build/run.
 
-Minimum target: iOS 16.
+Minimum target: **iOS 15.0** (configured in `project.yml`).
 
 ## Multi-post publishing design
 - Create one draft, select several destination platforms, tap the publish action once.
