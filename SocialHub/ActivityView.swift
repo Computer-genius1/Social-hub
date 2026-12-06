@@ -1,12 +1,26 @@
 import SwiftUI
 
 struct ActivityView: View {
+    @AppStorage("socialhub.incognito") private var incognito = false
     @State private var items = DemoActivityItem.loadAll()
 
     var body: some View {
         NavigationView {
             Group {
-                if items.isEmpty {
+                if incognito {
+                    VStack(spacing: 14) {
+                        Image(systemName: "eye.slash")
+                            .font(.system(size: 48))
+                            .foregroundColor(.secondary)
+                        Text("Incognito Mode").font(.title2.bold())
+                        Text("Your demo activity is hidden while Incognito Mode is enabled. Turn it off in Settings to view your history.")
+                            .multilineTextAlignment(.center)
+                            .font(.subheadline)
+                            .foregroundColor(.secondary)
+                    }
+                    .padding(32)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if items.isEmpty {
                     VStack(spacing: 14) {
                         Image(systemName: "clock.arrow.circlepath")
                             .font(.system(size: 48))
@@ -54,13 +68,14 @@ struct ActivityView: View {
             }
             .navigationTitle("Activity")
             .toolbar {
-                if !items.isEmpty {
+                if !items.isEmpty && !incognito {
                     EditButton()
                 }
             }
         }
         .navigationViewStyle(StackNavigationViewStyle())
         .onAppear(perform: reload)
+        .onChange(of: incognito) { _ in reload() }
     }
 
     private func reload() {
