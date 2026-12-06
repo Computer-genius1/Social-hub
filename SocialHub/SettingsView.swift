@@ -29,7 +29,7 @@ struct SettingsView: View {
 
                 Section(header: Text("Notifications")) {
                     Toggle("In-app notifications", isOn: $notificationsEnabled)
-                    Text("Controls Social Hub's local demo notification preference. Remote push alerts are not enabled in this preview.")
+                    Text("Controls Social Hub's local notification preference. Remote push alerts are not required for local app features.")
                         .font(.caption)
                         .foregroundColor(.secondary)
                 }
@@ -47,7 +47,7 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    Text("Social Hub iOS · Demo preview")
+                    Text("Social Hub for iOS")
                         .foregroundColor(.secondary)
                 }
             }
@@ -81,8 +81,8 @@ struct PrivacyInfoView: View {
         List {
             Section("Privacy-first demo") {
                 Label("Draft text and demo history stay on this device.", systemImage: "lock")
-                Label("Demo account status is stored locally.", systemImage: "checkmark.shield")
-                Label("This preview does not send posts or sign in to social networks.", systemImage: "wifi.slash")
+                Label("Saved destination profile details stay on this device.", systemImage: "checkmark.shield")
+                Label("Mega Posting is preview-only and does not send posts or sign in to social networks.", systemImage: "wifi.slash")
             }
             Section("Security") {
                 Text("Real passcode and biometric app locking will be added only with a secure authentication flow. This preview does not claim to protect the app with Face ID or Touch ID.")
@@ -96,13 +96,13 @@ struct HelpInfoView: View {
     var body: some View {
         List {
             Section("Getting started") {
-                Text("Use Accounts to toggle demo connection states. These are local preview states, not real social logins.")
-                Text("Use Create to write a post, add up to four photos, choose multiple destinations, save your draft, and run a simulated post.")
+                Text("Use Accounts to save and edit local usernames or profile names for each destination. These details do not sign in to social networks.")
+                Text("Use Create to write a post, add up to four photos, choose destinations, and save a reusable draft. Draft text, selected destinations, and photos are stored locally.")
                 Text("Open Activity to review or delete your local demo history.")
                 Text("Use Settings to change the app theme and preview privacy and notification preferences.")
             }
             Section("Demo limitations") {
-                Text("No content is transmitted to Instagram, Facebook, X, Discord, Reddit, Threads, LinkedIn, or TikTok.")
+                Text("Mega Posting is the only preview-only feature. No content is transmitted to Instagram, Facebook, X, Discord, Reddit, Threads, LinkedIn, or TikTok.")
             }
         }
         .navigationTitle("Help & support")
