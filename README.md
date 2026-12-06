@@ -6,17 +6,17 @@ A native SwiftUI iOS companion for Social Hub, designed around a clean dashboard
 
 - Native SwiftUI app with Home, Accounts, Create, Activity, and Settings tabs.
 - Dashboard opens Instagram, X, Facebook, Discord, Reddit, Threads, LinkedIn, TikTok, and YouTube.
-- Each destination opens in a full-screen website browser with navigation controls and an Open in Safari fallback.
+- Each destination opens in a full-screen embedded WebKit browser with native navigation controls and an Open in Safari fallback. Hub tiles use a clean, app-style design without website prompt labels.
 - Accounts stores editable local profile details; it does not claim to authenticate with the social networks.
 - Create supports reusable local drafts, destination selection, and up to four attached photos.
 - Activity displays local preview history and supports deleting entries.
 - Appearance and Incognito preferences are stored locally.
 - Mega Posting is the one preview-only feature; it simulates a publishing flow and does not send posts.
-- Minimum deployment target: **iOS 15.0**.
+- Minimum deployment target: **iOS 16.0**.
 
 ## Supported iPhones
 
-The project targets iOS 15.0 and later, with the goal of supporting iPhone 6s and newer devices that can run a compatible iOS version. The iPhone 6s is supported at its iOS 15 ceiling; newer iPhones use the iOS versions supported by those devices. Compatibility should be verified on physical devices as well as simulators.
+The project targets iOS 16.0 and later. Compatible devices start with iPhone 8, iPhone 8 Plus, and iPhone X, as well as newer supported iPhone models. iPhone 6s and iPhone 7 are not supported because they cannot run iOS 16. Compatibility should be verified on physical devices as well as simulators.
 
 ## Build the app
 
