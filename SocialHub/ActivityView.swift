@@ -1,22 +1,74 @@
 import SwiftUI
 
 struct ActivityView: View {
+    @State private var items = DemoActivityItem.loadAll()
+
     var body: some View {
         NavigationView {
-            VStack(spacing: 14) {
-                Image(systemName: "bell.badge")
-                    .font(.system(size: 48))
-                    .foregroundStyle(.indigo)
-                Text("No activity yet").font(.title2.bold())
-                Text("Publishing history, delivery status, and retry options will appear here when your accounts and publishing service are connected.")
-                    .multilineTextAlignment(.center)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+            Group {
+                if items.isEmpty {
+                    VStack(spacing: 14) {
+                        Image(systemName: "clock.arrow.circlepath")
+                            .font(.system(size: 48))
+                            .foregroundColor(.indigo)
+                        Text("No activity yet").font(.title2.bold())
+                        Text("Your demo publishing history will appear here after you run a preview post.")
+                            .multilineTextAlignment(.center)
+                            .font(.subheadline)
+                            .foregroundColor(.secondary)
+                    }
+                    .padding(32)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    List {
+                        Section {
+                            ForEach(items) { item in
+                                VStack(alignment: .leading, spacing: 9) {
+                                    HStack {
+                                        Label("Demo completed", systemImage: "checkmark.circle.fill")
+                                            .font(.subheadline.weight(.semibold))
+                                            .foregroundColor(.green)
+                                        Spacer()
+                                        Text(item.date, style: .date)
+                                            .font(.caption)
+                                            .foregroundColor(.secondary)
+                                    }
+                                    Text(item.messagePreview.isEmpty ? "Photo post" : item.messagePreview)
+                                        .font(.body)
+                                        .lineLimit(3)
+                                    Text(item.destinations.joined(separator: " · "))
+                                        .font(.caption)
+                                        .foregroundColor(.secondary)
+                                    Text("Simulation only — nothing was published")
+                                        .font(.caption2.weight(.medium))
+                                        .foregroundColor(.orange)
+                                }
+                                .padding(.vertical, 5)
+                            }
+                            .onDelete(perform: deleteItems)
+                        } header: {
+                            Text("Preview history")
+                        }
+                    }
+                }
             }
-            .padding(32)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .navigationTitle("Activity")
+            .toolbar {
+                if !items.isEmpty {
+                    EditButton()
+                }
+            }
         }
         .navigationViewStyle(StackNavigationViewStyle())
+        .onAppear(perform: reload)
+    }
+
+    private func reload() {
+        items = DemoActivityItem.loadAll()
+    }
+
+    private func deleteItems(at offsets: IndexSet) {
+        items.remove(atOffsets: offsets)
+        DemoActivityItem.saveAll(items)
     }
 }
