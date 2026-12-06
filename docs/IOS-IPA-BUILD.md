@@ -26,6 +26,6 @@ Do not commit certificates, provisioning profiles, passwords, or private keys to
 
 An ad-hoc IPA is only installable on devices included in its provisioning profile. The profile expires and must be renewed when necessary.
 
-## Publishing status
+## Embedded platform websites\n\nThe dashboard opens the official HTTPS websites for Instagram, X, Facebook, Discord, Reddit, Threads, LinkedIn, TikTok, and YouTube in a full-screen WKWebView. The browser hides the address bar, provides back/forward/reload controls, uses the persistent system website data store, and offers an Open in Safari fallback. Social Hub does not collect or proxy website passwords. Some providers may block authentication in embedded browsers or require Safari; this is controlled by the provider and cannot be bypassed by the app.\n\n## Publishing status
 
 The current iOS composer is still a local demo. Real cross-platform posting needs the actual Social Hub publishing backend/API contract, OAuth authorization flows, platform app registrations and permissions, and server-side token handling. The IPA workflow does not enable publishing by itself.
