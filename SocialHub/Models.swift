@@ -9,6 +9,7 @@ enum SocialPlatform: String, CaseIterable, Identifiable {
     case threads = "Threads"
     case linkedin = "LinkedIn"
     case tiktok = "TikTok"
+    case youtube = "YouTube"
 
     var id: String { rawValue }
 
@@ -22,7 +23,24 @@ enum SocialPlatform: String, CaseIterable, Identifiable {
         case .threads: return "at"
         case .linkedin: return "link"
         case .tiktok: return "music.note"
+        case .youtube: return "play.rectangle.fill"
         }
+    }
+
+    var websiteURL: URL {
+        let address: String
+        switch self {
+        case .instagram: address = "https://www.instagram.com/"
+        case .x: address = "https://x.com/"
+        case .facebook: address = "https://www.facebook.com/"
+        case .discord: address = "https://discord.com/app"
+        case .reddit: address = "https://www.reddit.com/"
+        case .threads: address = "https://www.threads.net/"
+        case .linkedin: address = "https://www.linkedin.com/"
+        case .tiktok: address = "https://www.tiktok.com/"
+        case .youtube: address = "https://www.youtube.com/"
+        }
+        return URL(string: address)!
     }
 
     var tint: Color {
@@ -35,6 +53,7 @@ enum SocialPlatform: String, CaseIterable, Identifiable {
         case .threads: return Color(red: 0.20, green: 0.20, blue: 0.22)
         case .linkedin: return Color(red: 0.05, green: 0.43, blue: 0.68)
         case .tiktok: return Color(red: 0.08, green: 0.66, blue: 0.62)
+        case .youtube: return Color(red: 0.90, green: 0.08, blue: 0.08)
         }
     }
 }
