@@ -6,16 +6,23 @@ struct SettingsView: View {
     var body: some View {
         NavigationView {
             List {
-                Section("Appearance") {
-                    Picker("Theme", selection: $appearance) {
-                        Text("System").tag("system")
-                        Text("Light").tag("light")
-                        Text("Dark").tag("dark")
-                    }
+                Section(header: Text("Security & Privacy")) {
+                    securityPlaceholder("Passcode Lock", detail: "Passcode protection is not available in this preview.", symbol: "lock.fill")
+                    securityPlaceholder("Biometric Unlock", detail: "Face ID and Touch ID support will be added with secure authentication.", symbol: "faceid")
+                    securityPlaceholder("Incognito Mode", detail: "Private browsing controls are not available in this preview.", symbol: "eye.slash")
                 }
-                Section("Social Hub") {
+
+                Section(header: Text("Appearance")) {
+                    Text("Dark Mode")
+                        .font(.headline)
+                    appearanceChoice("Light", value: "light")
+                    appearanceChoice("Dark", value: "dark")
+                    appearanceChoice("System default", value: "system")
+                }
+
+                Section(header: Text("Social Hub")) {
                     NavigationLink(destination: PrivacyInfoView()) {
-                        Label("Privacy & security", systemImage: "hand.raised")
+                        Label("Privacy information", systemImage: "hand.raised")
                     }
                     NavigationLink(destination: HelpInfoView()) {
                         Label("Help & support", systemImage: "questionmark.circle")
@@ -24,21 +31,64 @@ struct SettingsView: View {
                         Label("About Social Hub", systemImage: "info.circle")
                     }
                 }
-                Section("Notifications") {
+
+                Section(header: Text("Notifications")) {
                     Label("Push notifications", systemImage: "bell")
                     Text("Notification delivery will be available after the backend is connected.")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundColor(.secondary)
                 }
+
                 Section {
                     Text("Social Hub iOS · Beta development")
-                        .foregroundStyle(.secondary)
+                        .foregroundColor(.secondary)
                 }
             }
+            .listStyle(InsetGroupedListStyle())
             .navigationTitle("Settings")
         }
         .navigationViewStyle(StackNavigationViewStyle())
-        .preferredColorScheme(appearance == "system" ? nil : (appearance == "dark" ? .dark : .light))
+    }
+
+    private func securityPlaceholder(_ title: String, detail: String, symbol: String) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: symbol)
+                .font(.body)
+                .foregroundColor(.secondary)
+                .frame(width: 26)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title)
+                    .foregroundColor(.primary)
+                Text(detail)
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer()
+            Text("Soon")
+                .font(.caption.weight(.semibold))
+                .foregroundColor(.secondary)
+        }
+        .padding(.vertical, 4)
+    }
+
+    private func appearanceChoice(_ title: String, value: String) -> some View {
+        Button {
+            appearance = value
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: appearance == value ? "largecircle.fill.circle" : "circle")
+                    .font(.title3)
+                    .foregroundColor(appearance == value ? .purple : .secondary)
+                Text(title)
+                    .foregroundColor(.primary)
+                Spacer()
+            }
+            .contentShape(Rectangle())
+            .padding(.vertical, 5)
+        }
+        .buttonStyle(PlainButtonStyle())
+        .accessibilityAddTraits(appearance == value ? .isSelected : [])
     }
 }
 
@@ -78,9 +128,9 @@ struct AboutInfoView: View {
         VStack(spacing: 14) {
             Image(systemName: "square.stack.3d.up.fill")
                 .font(.system(size: 54))
-                .foregroundStyle(.indigo)
+                .foregroundColor(.purple)
             Text("Social Hub").font(.largeTitle.bold())
-            Text("Native iOS development preview").foregroundStyle(.secondary)
+            Text("Native iOS development preview").foregroundColor(.secondary)
             Text("Compose once and prepare to share across your connected social platforms.")
                 .multilineTextAlignment(.center)
         }
