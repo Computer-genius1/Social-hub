@@ -5,8 +5,8 @@ Native SwiftUI port of Social Hub, with a multi-platform composer designed to pr
 ## Project status
 - Native SwiftUI app foundation and navigation.
 - Dashboard, accounts, multi-post composer, activity, and settings screens.
-- Composer supports selecting multiple destinations and a single **Post to selected** action.
-- Publishing is demo-only until the Social Hub backend/platform connectors are configured. It never falsely reports that a real post was sent.
+- Composer supports reusable local drafts, up to four attached photos, destination selection, and a preview-only Mega Posting action.
+- Mega Posting is intentionally preview-only. All other implemented app features operate locally without requiring a third-party service.
 - iOS 15.0 is the minimum deployment target. Compatibility work uses iOS 15 APIs and guarded newer-OS enhancements.
 
 ## Supported iPhone range
@@ -31,4 +31,4 @@ Minimum target: **iOS 15.0** (configured in `project.yml`).
 ## Screens
 Dashboard · Accounts · Create · Activity · Settings
 
-This is the initial native implementation. Android screenshots/source and API details are not present in this repository yet, so exact parity and live integrations are future work.
+Local profile details, draft text, selected destinations, attached photos, activity history, appearance, and privacy preferences are stored on-device. Real social-network authorization and publishing are intentionally outside the preview scope; Mega Posting remains a simulation.
