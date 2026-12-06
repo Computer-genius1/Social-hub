@@ -47,7 +47,7 @@ struct DashboardView: View {
                                 platformTile(platform)
                             }
                             .buttonStyle(PlainButtonStyle())
-                            .accessibilityHint("Opens the full-screen \(platform.rawValue) website")
+                            .accessibilityHint("Opens the full-screen \(platform.rawValue) hub")
                         }
 
                         Button(action: onAccounts) {
@@ -108,7 +108,7 @@ struct DashboardView: View {
             .navigationBarHidden(true)
         }
         .navigationViewStyle(StackNavigationViewStyle())
-        .sheet(item: $selectedPlatform) { platform in
+        .fullScreenCover(item: $selectedPlatform) { platform in
             PlatformBrowserView(platform: platform)
         }
     }
@@ -145,13 +145,6 @@ struct DashboardView: View {
                 .foregroundColor(.white)
                 .lineLimit(1)
                 .minimumScaleFactor(0.78)
-            HStack(spacing: 5) {
-                Circle().fill(Color.white.opacity(0.72)).frame(width: 6, height: 6)
-                Text("OPEN WEBSITE")
-                    .font(.system(size: 9, weight: .bold))
-                    .tracking(0.7)
-            }
-            .foregroundColor(.white.opacity(0.82))
         }
         .frame(maxWidth: .infinity)
         .frame(height: 176)
