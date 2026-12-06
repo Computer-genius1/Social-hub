@@ -90,7 +90,7 @@ struct DashboardView: View {
                         .buttonStyle(PlainButtonStyle())
                     }
 
-                    Text("Account sign-in and live publishing are not connected in this preview.")
+                    Text("Manage local profile details, save drafts, review activity, and customize Social Hub. Mega Posting is preview-only.")
                         .font(.footnote)
                         .foregroundColor(.secondary)
                         .multilineTextAlignment(.center)
