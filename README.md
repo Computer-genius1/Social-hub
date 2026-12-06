@@ -4,13 +4,13 @@ Native SwiftUI port of Social Hub, with a multi-platform composer designed to pr
 
 ## Project status
 - Native SwiftUI app foundation and navigation.
-- Dashboard, accounts, multi-post composer, activity, and settings screens.
+- Dashboard, full-screen platform websites, account profiles, multi-post composer, activity, and settings screens.
 - Composer supports reusable local drafts, up to four attached photos, destination selection, and a preview-only Mega Posting action.
 - Mega Posting is intentionally preview-only. All other implemented app features operate locally without requiring a third-party service.
 - iOS 15.0 is the minimum deployment target. Compatibility work uses iOS 15 APIs and guarded newer-OS enhancements.
 
 ## Supported iPhone range
-The goal is to support iPhone 6s and newer, including the latest iPhone models, provided the device is running a compatible iOS version. The iPhone 6s can run iOS 15; newer iPhones run the app on the iOS versions supported by those devices. This does not mean newer devices can or should run iOS 15.
+The dashboard opens Instagram, X, Facebook, Discord, Reddit, Threads, LinkedIn, TikTok, and YouTube in a full-screen WKWebView with no visible address bar. Navigation controls and an Open in Safari fallback are provided. Website cookies use the persistent iOS website data store. Some providers, notably Google sign-in, may require Safari and can refuse embedded web views.\n\nThe goal is to support iPhone 6s and newer, including the latest iPhone models, provided the device is running a compatible iOS version. The iPhone 6s can run iOS 15; newer iPhones run the app on the iOS versions supported by those devices. This does not mean newer devices can or should run iOS 15.
 
 See [iOS 15 compatibility notes](docs/IOS15-COMPATIBILITY.md) for API and testing requirements.
 
