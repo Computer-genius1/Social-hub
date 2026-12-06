@@ -195,6 +195,7 @@ struct ComposerView: View {
         }
         .onChange(of: text) { _ in persistDraft() }
         .onChange(of: destinations) { _ in persistDraft() }
+        .onChange(of: photoData) { _ in persistDraft() }
         .alert("Ready to preview?", isPresented: $showConfirm) {
             Button("Cancel", role: .cancel) {}
             Button("Run demo") { runDemo() }
