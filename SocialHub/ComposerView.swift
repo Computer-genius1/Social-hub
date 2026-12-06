@@ -6,6 +6,7 @@ import ImageIO
 struct ComposerView: View {
     @AppStorage("socialhub.draft.text") private var savedText = ""
     @AppStorage("socialhub.draft.destinations") private var savedDestinations = "Instagram,Facebook"
+    @AppStorage("socialhub.draft.photos") private var savedPhotos = ""
     @AppStorage("socialhub.demo.connected") private var connectedRaw = ""
     @State private var text = ""
     @State private var destinations: Set<SocialPlatform> = [.instagram, .facebook]
@@ -26,8 +27,8 @@ struct ComposerView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("One post, many platforms").font(.title2.bold())
-                        Text("Create once, choose your destinations, and preview the multi-post flow.")
+                        Text("Create a post").font(.title2.bold())
+                        Text("Write your message, attach photos, and save a reusable draft. Mega Posting remains a preview-only feature.")
                             .font(.subheadline)
                             .foregroundColor(.secondary)
                     }
@@ -149,6 +150,7 @@ struct ComposerView: View {
                             text = ""
                             photoData.removeAll()
                             photoImages.removeAll()
+                            savedPhotos = ""
                             destinations = [.instagram, .facebook]
                             persistDraft()
                         }
@@ -168,7 +170,7 @@ struct ComposerView: View {
                     .tint(.indigo)
                     .disabled((text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && photoData.isEmpty) || destinations.isEmpty || text.count > maxCharacters)
 
-                    Text("Demo mode: the app records a simulated result locally. It does not sign in or publish to any social network.")
+                    Text("Your draft, selected destinations, and attached photos are saved locally on this iPhone. Mega Posting is preview-only; nothing is sent to social networks.")
                         .font(.caption)
                         .foregroundColor(.secondary)
                 }
@@ -187,6 +189,9 @@ struct ComposerView: View {
             destinations = Set(savedDestinations.split(separator: ",").compactMap {
                 SocialPlatform(rawValue: String($0))
             })
+            let restoredPhotos = savedPhotos.split(separator: "|").compactMap { Data(base64Encoded: String($0)) }
+            photoData = restoredPhotos
+            photoImages = restoredPhotos.compactMap { UIImage(data: $0) }
         }
         .onChange(of: text) { _ in persistDraft() }
         .onChange(of: destinations) { _ in persistDraft() }
@@ -209,6 +214,7 @@ struct ComposerView: View {
             .filter { destinations.contains($0) }
             .map(\.rawValue)
             .joined(separator: ",")
+        savedPhotos = photoData.map { $0.base64EncodedString() }.joined(separator: "|")
     }
 
     private func runDemo() {
