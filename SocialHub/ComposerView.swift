@@ -6,6 +6,7 @@ import ImageIO
 struct ComposerView: View {
     @AppStorage("socialhub.draft.text") private var savedText = ""
     @AppStorage("socialhub.draft.destinations") private var savedDestinations = "Instagram,Facebook"
+    @AppStorage("socialhub.demo.connected") private var connectedRaw = ""
     @State private var text = ""
     @State private var destinations: Set<SocialPlatform> = [.instagram, .facebook]
     @State private var photoData: [Data] = []
@@ -13,7 +14,12 @@ struct ComposerView: View {
     @State private var showingPhotoPicker = false
     @State private var showConfirm = false
     @State private var showDemoMessage = false
+    @State private var demoMessage = ""
     private let maxCharacters = 5000
+
+    private var connected: Set<String> {
+        Set(connectedRaw.split(separator: ",").map(String.init))
+    }
 
     var body: some View {
         NavigationView {
@@ -21,9 +27,9 @@ struct ComposerView: View {
                 VStack(alignment: .leading, spacing: 18) {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("One post, many platforms").font(.title2.bold())
-                        Text("Create once, choose your destinations, and share with one tap.")
+                        Text("Create once, choose your destinations, and preview the multi-post flow.")
                             .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                            .foregroundColor(.secondary)
                     }
 
                     VStack(alignment: .leading, spacing: 10) {
@@ -31,16 +37,16 @@ struct ComposerView: View {
                         TextEditor(text: $text)
                             .frame(minHeight: 160)
                             .padding(8)
-                            .background(Color(uiColor: .secondarySystemBackground))
+                            .background(Color(UIColor.secondarySystemBackground))
                             .clipShape(RoundedRectangle(cornerRadius: 14))
                             .accessibilityLabel("Post message")
 
                         HStack {
                             Text("\(text.count) / \(maxCharacters)")
-                                .foregroundStyle(.secondary)
+                                .foregroundColor(.secondary)
                             Spacer()
                             if text.count > maxCharacters {
-                                Text("Limit exceeded").foregroundStyle(.red)
+                                Text("Limit exceeded").foregroundColor(.red)
                             }
                         }
                         .font(.caption)
@@ -48,7 +54,7 @@ struct ComposerView: View {
                         Button {
                             showingPhotoPicker = true
                         } label: {
-                            Label("Add photos", systemImage: "photo.on.rectangle.angled")
+                            Label("Add photos (\(photoImages.count)/4)", systemImage: "photo.on.rectangle.angled")
                                 .font(.subheadline.weight(.medium))
                         }
 
@@ -67,8 +73,7 @@ struct ComposerView: View {
                                                     photoData.remove(at: index)
                                                 } label: {
                                                     Image(systemName: "xmark.circle.fill")
-                                                        .symbolRenderingMode(.palette)
-                                                        .foregroundStyle(.white, .black.opacity(0.65))
+                                                        .foregroundColor(.white)
                                                 }
                                                 .padding(5)
                                             }
@@ -91,10 +96,9 @@ struct ComposerView: View {
                             }
                             .font(.subheadline)
                         }
-
-                        Text("Select every account where you want this content to go.")
+                        Text("Demo-connected destinations are marked below. All destinations can be selected for a preview.")
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundColor(.secondary)
 
                         ForEach(SocialPlatform.allCases) { platform in
                             Button {
@@ -106,48 +110,67 @@ struct ComposerView: View {
                             } label: {
                                 HStack(spacing: 12) {
                                     Image(systemName: platform.symbol)
-                                        .foregroundStyle(platform.tint)
+                                        .foregroundColor(platform.tint)
                                         .frame(width: 38, height: 38)
                                         .background(platform.tint.opacity(0.12))
                                         .clipShape(RoundedRectangle(cornerRadius: 11))
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text(platform.rawValue)
-                                            .foregroundStyle(.primary)
+                                            .foregroundColor(.primary)
                                             .font(.body.weight(.medium))
-                                        Text("Not connected yet")
-                                            .foregroundStyle(.secondary)
+                                        Text(connected.contains(platform.rawValue) ? "Demo connected" : "Not connected")
+                                            .foregroundColor(connected.contains(platform.rawValue) ? .green : .secondary)
                                             .font(.caption)
                                     }
                                     Spacer()
                                     Image(systemName: destinations.contains(platform) ? "checkmark.circle.fill" : "circle")
-                                        .foregroundStyle(destinations.contains(platform) ? .indigo : .secondary)
+                                        .foregroundColor(destinations.contains(platform) ? .indigo : .secondary)
                                         .font(.title3)
                                 }
                                 .contentShape(Rectangle())
                                 .padding(.vertical, 3)
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(PlainButtonStyle())
                         }
                     }
                     .padding()
-                    .background(.regularMaterial)
+                    .background(Color(UIColor.secondarySystemGroupedBackground))
                     .clipShape(RoundedRectangle(cornerRadius: 18))
 
+                    HStack(spacing: 12) {
+                        Button("Save draft") {
+                            persistDraft()
+                            demoMessage = "Your draft is saved on this iPhone."
+                            showDemoMessage = true
+                        }
+                        .buttonStyle(.bordered)
+
+                        Button("Clear") {
+                            text = ""
+                            photoData.removeAll()
+                            photoImages.removeAll()
+                            destinations = [.instagram, .facebook]
+                            persistDraft()
+                        }
+                        .buttonStyle(.bordered)
+                    }
+
                     Button {
+                        persistDraft()
                         showConfirm = true
                     } label: {
-                        Label("Post to selected (\(destinations.count))", systemImage: "paperplane.fill")
+                        Label("Preview post to selected (\(destinations.count))", systemImage: "paperplane.fill")
                             .font(.headline)
                             .frame(maxWidth: .infinity)
                             .padding()
                     }
                     .buttonStyle(.borderedProminent)
                     .tint(.indigo)
-                    .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || destinations.isEmpty || text.count > maxCharacters)
+                    .disabled((text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && photoData.isEmpty) || destinations.isEmpty || text.count > maxCharacters)
 
-                    Text("Demo mode: no real posts will be sent until account authorization and the Social Hub publishing API are connected.")
+                    Text("Demo mode: the app records a simulated result locally. It does not sign in or publish to any social network.")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundColor(.secondary)
                 }
                 .padding()
             }
@@ -165,26 +188,69 @@ struct ComposerView: View {
                 SocialPlatform(rawValue: String($0))
             })
         }
-        .onChange(of: text) { newValue in
-            savedText = newValue
-        }
-        .onChange(of: destinations) { newValue in
-            savedDestinations = SocialPlatform.allCases
-                .filter { newValue.contains($0) }
-                .map(\.rawValue)
-                .joined(separator: ",")
-        }
-        .alert("Ready to post?", isPresented: $showConfirm) {
+        .onChange(of: text) { _ in persistDraft() }
+        .onChange(of: destinations) { _ in persistDraft() }
+        .alert("Ready to preview?", isPresented: $showConfirm) {
             Button("Cancel", role: .cancel) {}
-            Button("Continue") { showDemoMessage = true }
+            Button("Run demo") { runDemo() }
         } message: {
-            Text("You selected \(destinations.count) destination(s). This is a preview; publishing is not connected.")
+            Text("This will add a simulated activity entry for \(destinations.count) destination(s). No real post will be sent.")
         }
-        .alert("Demo preview", isPresented: $showDemoMessage) {
+        .alert("Social Hub", isPresented: $showDemoMessage) {
             Button("OK", role: .cancel) {}
         } message: {
-            Text("Your post draft is saved locally. No post was sent. Live multi-posting will be enabled when the backend is integrated.")
+            Text(demoMessage)
         }
+    }
+
+    private func persistDraft() {
+        savedText = text
+        savedDestinations = SocialPlatform.allCases
+            .filter { destinations.contains($0) }
+            .map(\.rawValue)
+            .joined(separator: ",")
+    }
+
+    private func runDemo() {
+        let item = DemoActivityItem(
+            date: Date(),
+            messagePreview: text.trimmingCharacters(in: .whitespacesAndNewlines),
+            destinations: SocialPlatform.allCases.filter { destinations.contains($0) }.map(\.rawValue),
+            photoCount: photoData.count
+        )
+        var history = DemoActivityItem.loadAll()
+        history.insert(item, at: 0)
+        DemoActivityItem.saveAll(Array(history.prefix(100)))
+        demoMessage = "Demo completed for \(destinations.count) selected destination(s). Your activity history has been updated. Nothing was published."
+        showDemoMessage = true
+    }
+}
+
+/// Local-only activity records used by the non-publishing preview build.
+struct DemoActivityItem: Codable, Identifiable {
+    let id: UUID
+    let date: Date
+    let messagePreview: String
+    let destinations: [String]
+    let photoCount: Int
+
+    init(date: Date, messagePreview: String, destinations: [String], photoCount: Int) {
+        self.id = UUID()
+        self.date = date
+        self.messagePreview = messagePreview
+        self.destinations = destinations
+        self.photoCount = photoCount
+    }
+
+    static func loadAll() -> [DemoActivityItem] {
+        guard let data = UserDefaults.standard.data(forKey: "socialhub.demo.activity"),
+              let items = try? JSONDecoder().decode([DemoActivityItem].self, from: data) else { return [] }
+        return items
+    }
+
+    static func saveAll(_ items: [DemoActivityItem]) {
+        guard let data = try? JSONEncoder().encode(items) else { return }
+        UserDefaults.standard.set(data, forKey: "socialhub.demo.activity")
     }
 }
 
@@ -197,7 +263,6 @@ private struct LegacyPhotoPicker: UIViewControllerRepresentable {
         var configuration = PHPickerConfiguration(photoLibrary: .shared())
         configuration.filter = .images
         configuration.selectionLimit = 4
-
         let picker = PHPickerViewController(configuration: configuration)
         picker.delegate = context.coordinator
         return picker
@@ -205,20 +270,14 @@ private struct LegacyPhotoPicker: UIViewControllerRepresentable {
 
     func updateUIViewController(_ controller: PHPickerViewController, context: Context) {}
 
-    func makeCoordinator() -> Coordinator {
-        Coordinator(parent: self)
-    }
+    func makeCoordinator() -> Coordinator { Coordinator(parent: self) }
 
     final class Coordinator: NSObject, PHPickerViewControllerDelegate {
         private let parent: LegacyPhotoPicker
-
-        init(parent: LegacyPhotoPicker) {
-            self.parent = parent
-        }
+        init(parent: LegacyPhotoPicker) { self.parent = parent }
 
         func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
             picker.dismiss(animated: true)
-
             let group = DispatchGroup()
             let lock = NSLock()
             var loadedItems: [(index: Int, data: Data, image: UIImage)] = []
@@ -229,8 +288,6 @@ private struct LegacyPhotoPicker: UIViewControllerRepresentable {
                     defer { group.leave() }
                     guard let data = data,
                           let source = CGImageSourceCreateWithData(data as CFData, nil) else { return }
-
-                    // Downsample camera originals before retaining them in memory.
                     let options: [CFString: Any] = [
                         kCGImageSourceCreateThumbnailFromImageAlways: true,
                         kCGImageSourceCreateThumbnailWithTransform: true,
@@ -239,13 +296,11 @@ private struct LegacyPhotoPicker: UIViewControllerRepresentable {
                     guard let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return }
                     let image = UIImage(cgImage: cgImage)
                     guard let optimizedData = image.jpegData(compressionQuality: 0.78) else { return }
-
                     lock.lock()
                     loadedItems.append((index: index, data: optimizedData, image: image))
                     lock.unlock()
                 }
             }
-
             group.notify(queue: .main) {
                 let orderedItems = loadedItems.sorted { $0.index < $1.index }
                 self.parent.imageData = orderedItems.map { $0.data }
