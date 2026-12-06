@@ -10,6 +10,7 @@ struct PlatformBrowserView: View {
     @State private var canGoBack = false
     @State private var canGoForward = false
     @State private var currentURL: URL?
+    @State private var webView: WKWebView?
     @State private var showBrowserError = false
     @State private var browserError = ""
 
@@ -21,6 +22,7 @@ struct PlatformBrowserView: View {
                     canGoBack: $canGoBack,
                     canGoForward: $canGoForward,
                     currentURL: $currentURL,
+                    webView: $webView,
                     showError: $showBrowserError,
                     errorMessage: $browserError
                 )
@@ -29,13 +31,13 @@ struct PlatformBrowserView: View {
                 Divider()
                 HStack(spacing: 0) {
                     browserButton("chevron.left", enabled: canGoBack) {
-                        PlatformWebViewCoordinator.activeWebView?.goBack()
+                        webView?.goBack()
                     }
                     browserButton("chevron.right", enabled: canGoForward) {
-                        PlatformWebViewCoordinator.activeWebView?.goForward()
+                        webView?.goForward()
                     }
                     browserButton("arrow.clockwise", enabled: true) {
-                        PlatformWebViewCoordinator.activeWebView?.reload()
+                        webView?.reload()
                     }
                     Spacer()
                     Button {
@@ -88,6 +90,7 @@ private struct PlatformWebView: UIViewRepresentable {
     @Binding var canGoBack: Bool
     @Binding var canGoForward: Bool
     @Binding var currentURL: URL?
+    @Binding var webView: WKWebView?
     @Binding var showError: Bool
     @Binding var errorMessage: String
 
@@ -108,19 +111,18 @@ private struct PlatformWebView: UIViewRepresentable {
         webView.backgroundColor = UIColor.systemBackground
         webView.scrollView.backgroundColor = UIColor.systemBackground
         context.coordinator.webView = webView
-        PlatformWebViewCoordinator.activeWebView = webView
+        self.webView = webView
         webView.load(URLRequest(url: platform.websiteURL, cachePolicy: .useProtocolCachePolicy, timeoutInterval: 30))
         return webView
     }
 
     func updateUIView(_ webView: WKWebView, context: Context) {
         context.coordinator.parent = self
-        PlatformWebViewCoordinator.activeWebView = webView
+        self.webView = webView
     }
 }
 
 private final class PlatformWebViewCoordinator: NSObject, WKNavigationDelegate {
-    static weak var activeWebView: WKWebView?
     var parent: PlatformWebView
     weak var webView: WKWebView?
 
