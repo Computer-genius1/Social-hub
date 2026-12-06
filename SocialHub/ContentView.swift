@@ -31,6 +31,7 @@ struct DashboardView: View {
     let onCompose: () -> Void
     let onAccounts: () -> Void
     let onSettings: () -> Void
+    @State private var selectedPlatform: SocialPlatform?
     private let columns = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
 
     var body: some View {
@@ -40,11 +41,13 @@ struct DashboardView: View {
                     header
                     LazyVGrid(columns: columns, spacing: 12) {
                         ForEach(SocialPlatform.allCases) { platform in
-                            Button(action: onAccounts) {
+                            Button {
+                                selectedPlatform = platform
+                            } label: {
                                 platformTile(platform)
                             }
                             .buttonStyle(PlainButtonStyle())
-                            .accessibilityHint("Opens account settings for this destination")
+                            .accessibilityHint("Opens the full-screen \(platform.rawValue) website")
                         }
 
                         Button(action: onAccounts) {
@@ -105,6 +108,9 @@ struct DashboardView: View {
             .navigationBarHidden(true)
         }
         .navigationViewStyle(StackNavigationViewStyle())
+        .sheet(item: $selectedPlatform) { platform in
+            PlatformBrowserView(platform: platform)
+        }
     }
 
     private var header: some View {
@@ -141,7 +147,7 @@ struct DashboardView: View {
                 .minimumScaleFactor(0.78)
             HStack(spacing: 5) {
                 Circle().fill(Color.white.opacity(0.72)).frame(width: 6, height: 6)
-                Text("NOT CONNECTED")
+                Text("OPEN WEBSITE")
                     .font(.system(size: 9, weight: .bold))
                     .tracking(0.7)
             }
