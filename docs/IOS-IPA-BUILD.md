@@ -1,31 +1,35 @@
-# Building an installable Social Hub IPA
+# Building Social Hub for iPhone
 
-The regular iOS Build Check creates an unsigned simulator app. It is not an installable iPhone IPA.
+## Current automated build
 
-The **Build signed iOS IPA** workflow creates an ad-hoc signed IPA for physical iPhones. It requires an Apple Developer signing certificate and an ad-hoc provisioning profile that includes the target iPhone's registered UDID.
+The repository currently provides the **Build unsigned iOS IPA** GitHub Actions workflow. It builds the SwiftUI app for physical iPhones with code signing disabled and uploads an artifact named `SocialHub-Unsigned-iOS-IPA`.
 
-## Required GitHub Actions secrets
+1. Open the private repository on GitHub.
+2. Select **Actions → Build unsigned iOS IPA**.
+3. Choose **Run workflow** and select `ios/ios-15-minimum-support`, or let a push to that branch trigger the workflow.
+4. Wait for the run to complete successfully.
+5. Open the run's **Artifacts** section and download `SocialHub-Unsigned-iOS-IPA`.
+6. Extract the downloaded ZIP to obtain `SocialHub-unsigned.ipa`.
 
-Add these repository Actions secrets under Settings → Secrets and variables → Actions:
+The workflow uses Xcode 27.2 / iOS 27.2 SDK and generates the Xcode project from `project.yml` using XcodeGen. The app's minimum deployment target remains iOS 15.0.
 
-- `IOS_CERTIFICATE_BASE64`: base64-encoded Apple Distribution .p12 certificate.
-- `IOS_CERTIFICATE_PASSWORD`: password used to export the .p12.
-- `IOS_PROVISIONING_PROFILE_BASE64`: base64-encoded ad-hoc .mobileprovision profile.
-- `IOS_TEAM_ID`: Apple Developer Team ID.
+## Signing and installation
 
-Do not commit certificates, provisioning profiles, passwords, or private keys to the repository, and do not paste them into chat.
+The generated IPA is **unsigned**. It is not ready to install directly on an iPhone. To install it, it must first be signed with a valid Apple signing identity and provisioning profile, or processed using a compatible sideloading workflow. An ad-hoc signed build must include the target device in its provisioning profile. Do not commit certificates, provisioning profiles, passwords, or private keys to this repository.
 
-## Provisioning requirements
+The current repository workflow does not create a signed IPA and does not require signing secrets.
 
-1. Register the iPhone's UDID in the Apple Developer account.
-2. Create an ad-hoc provisioning profile for bundle ID `com.computergenius.socialhub` using the Apple Distribution certificate and include that iPhone.
-3. Export the certificate as a password-protected .p12.
-4. Base64-encode the .p12 and .mobileprovision files and save the values as the Actions secrets above.
-5. Run **Actions → Build signed iOS IPA → Run workflow** on the `ios/ios-15-minimum-support` branch.
-6. Download the `SocialHub-iOS-IPA` artifact from the completed run. Install using an appropriate ad-hoc distribution method.
+## Included app functionality
 
-An ad-hoc IPA is only installable on devices included in its provisioning profile. The profile expires and must be renewed when necessary.
+The native SwiftUI app includes:
+- Home dashboard with Instagram, X, Facebook, Discord, Reddit, Threads, LinkedIn, TikTok, and YouTube destinations.
+- Full-screen embedded website browser with hidden address bar, back/forward/reload controls, persistent website data store, and an Open in Safari fallback.
+- Local account/profile details.
+- Post composer with destination selection, up to four photos, and reusable local drafts.
+- Local activity history, Incognito Mode, appearance settings, help, and privacy information.
 
-## Embedded platform websites\n\nThe dashboard opens the official HTTPS websites for Instagram, X, Facebook, Discord, Reddit, Threads, LinkedIn, TikTok, and YouTube in a full-screen WKWebView. The browser hides the address bar, provides back/forward/reload controls, uses the persistent system website data store, and offers an Open in Safari fallback. Social Hub does not collect or proxy website passwords. Some providers may block authentication in embedded browsers or require Safari; this is controlled by the provider and cannot be bypassed by the app.\n\n## Publishing status
+Some social providers may block authentication in embedded browsers or require Safari. That behavior is controlled by each provider; the app cannot bypass those restrictions.
 
-The current iOS composer is still a local demo. Real cross-platform posting needs the actual Social Hub publishing backend/API contract, OAuth authorization flows, platform app registrations and permissions, and server-side token handling. The IPA workflow does not enable publishing by itself.
+## Publishing status
+
+Mega Posting is currently a local preview/simulation only. It does not publish content to social networks. Real cross-platform publishing requires each platform's permitted API access and authorization, plus a secure publishing implementation. Opening a platform's website in the browser is separate from API-based account linking or publishing.
