@@ -102,6 +102,7 @@ private struct PlatformWebView: UIViewRepresentable {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .default()
         configuration.preferences.javaScriptEnabled = true
+        configuration.allowsInlineMediaPlayback = true
 
         let webView = WKWebView(frame: .zero, configuration: configuration)
         webView.navigationDelegate = context.coordinator
@@ -162,10 +163,8 @@ private final class PlatformWebViewCoordinator: NSObject, WKNavigationDelegate {
             decisionHandler(.allow)
         } else {
             decisionHandler(.cancel)
-            if UIApplication.shared.canOpenURL(url) {
-                DispatchQueue.main.async {
-                    UIApplication.shared.open(url)
-                }
+            DispatchQueue.main.async {
+                UIApplication.shared.open(url)
             }
         }
     }
