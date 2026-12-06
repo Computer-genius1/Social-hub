@@ -1,12 +1,14 @@
 import SwiftUI
 
 struct AccountsView: View {
-    @AppStorage("socialhub.demo.connected") private var connectedRaw = ""
-    @State private var selectedPlatform: SocialPlatform?
-    @State private var showingDemoNotice = false
+    @AppStorage("socialhub.accountProfiles") private var profilesRaw = "{}"
+    @State private var editingPlatform: SocialPlatform?
+    @State private var showingResetConfirmation = false
 
-    private var connected: Set<String> {
-        Set(connectedRaw.split(separator: ",").map(String.init))
+    private var profiles: [String: String] {
+        guard let data = profilesRaw.data(using: .utf8),
+              let decoded = try? JSONDecoder().decode([String: String].self, from: data) else { return [:] }
+        return decoded
     }
 
     var body: some View {
@@ -14,16 +16,16 @@ struct AccountsView: View {
             List {
                 Section {
                     VStack(alignment: .leading, spacing: 8) {
-                        Label("Your social accounts", systemImage: "person.2.crop.square.stack")
+                        Label("Account profiles", systemImage: "person.2.crop.square.stack")
                             .font(.headline)
-                        Text("Demo account management lets you mark destinations as connected so you can test the complete app flow. No social account is actually authorized.")
+                        Text("Save the usernames or profile names you use on each network. These details stay on this iPhone and do not sign in to external accounts.")
                             .font(.subheadline)
                             .foregroundColor(.secondary)
                     }
                     .padding(.vertical, 6)
                 }
 
-                Section("Supported destinations") {
+                Section("Your destinations") {
                     ForEach(SocialPlatform.allCases) { platform in
                         HStack(spacing: 12) {
                             Image(systemName: platform.symbol)
@@ -34,13 +36,14 @@ struct AccountsView: View {
                                 .clipShape(RoundedRectangle(cornerRadius: 12))
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(platform.rawValue).font(.headline)
-                                Text(connected.contains(platform.rawValue) ? "Demo connected" : "Not connected")
+                                Text(profiles[platform.rawValue] ?? "No profile details saved")
                                     .font(.caption)
-                                    .foregroundColor(connected.contains(platform.rawValue) ? .green : .secondary)
+                                    .foregroundColor(profiles[platform.rawValue] == nil ? .secondary : .green)
+                                    .lineLimit(1)
                             }
                             Spacer()
-                            Button(connected.contains(platform.rawValue) ? "Disconnect" : "Connect") {
-                                selectedPlatform = platform
+                            Button(profiles[platform.rawValue] == nil ? "Add" : "Edit") {
+                                editingPlatform = platform
                             }
                             .font(.subheadline.weight(.semibold))
                             .buttonStyle(.bordered)
@@ -48,35 +51,89 @@ struct AccountsView: View {
                         .padding(.vertical, 4)
                     }
                 }
+
                 Section {
                     Button(role: .destructive) {
-                        connectedRaw = ""
+                        showingResetConfirmation = true
                     } label: {
-                        Label("Reset all demo connections", systemImage: "arrow.counterclockwise")
+                        Label("Clear all saved profile details", systemImage: "trash")
                     }
+                    .disabled(profiles.isEmpty)
                 }
             }
             .navigationTitle("Accounts")
+            .confirmationDialog("Clear all saved profile details?", isPresented: $showingResetConfirmation, titleVisibility: .visible) {
+                Button("Clear details", role: .destructive) { saveProfiles([:]) }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("This only removes profile names stored locally in Social Hub.")
+            }
         }
         .navigationViewStyle(StackNavigationViewStyle())
-        .alert(item: $selectedPlatform) { platform in
-            let isConnected = connected.contains(platform.rawValue)
-            return Alert(
-                title: Text(isConnected ? "Disconnect demo account?" : "Connect demo account?"),
-                message: Text(isConnected
-                    ? "This removes the demo connection for \(platform.rawValue)."
-                    : "\(platform.rawValue) will be marked as connected for preview testing only. No login or real account authorization occurs."),
-                primaryButton: .default(Text(isConnected ? "Disconnect" : "Connect")) {
-                    var values = connected
-                    if isConnected { values.remove(platform.rawValue) }
-                    else { values.insert(platform.rawValue) }
-                    connectedRaw = SocialPlatform.allCases
-                        .filter { values.contains($0.rawValue) }
-                        .map(\.rawValue)
-                        .joined(separator: ",")
+        .sheet(item: $editingPlatform) { platform in
+            AccountProfileEditor(
+                platform: platform,
+                initialValue: profiles[platform.rawValue] ?? "",
+                onSave: { value in
+                    var updated = profiles
+                    let cleaned = value.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if cleaned.isEmpty {
+                        updated.removeValue(forKey: platform.rawValue)
+                    } else {
+                        updated[platform.rawValue] = cleaned
+                    }
+                    saveProfiles(updated)
+                    editingPlatform = nil
                 },
-                secondaryButton: .cancel()
+                onCancel: { editingPlatform = nil }
             )
+        }
+    }
+
+    private func saveProfiles(_ values: [String: String]) {
+        guard let data = try? JSONEncoder().encode(values),
+              let string = String(data: data, encoding: .utf8) else { return }
+        profilesRaw = string
+    }
+}
+
+private struct AccountProfileEditor: View {
+    let platform: SocialPlatform
+    let onSave: (String) -> Void
+    let onCancel: () -> Void
+    @State private var value: String
+
+    init(platform: SocialPlatform, initialValue: String, onSave: @escaping (String) -> Void, onCancel: @escaping () -> Void) {
+        self.platform = platform
+        self.onSave = onSave
+        self.onCancel = onCancel
+        _value = State(initialValue: initialValue)
+    }
+
+    var body: some View {
+        NavigationView {
+            Form {
+                Section("Profile details") {
+                    TextField("Username or profile name", text: $value)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                }
+                Section {
+                    Text("This is a private local note to help organize your destinations. It does not authorize Social Hub to access the account.")
+                        .font(.footnote)
+                        .foregroundColor(.secondary)
+                }
+            }
+            .navigationTitle(platform.rawValue)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel", action: onCancel)
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") { onSave(value) }
+                }
+            }
         }
     }
 }
