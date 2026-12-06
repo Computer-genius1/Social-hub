@@ -6,12 +6,12 @@ The repository currently provides the **Build unsigned iOS IPA** GitHub Actions 
 
 1. Open the private repository on GitHub.
 2. Select **Actions → Build unsigned iOS IPA**.
-3. Choose **Run workflow** and select `ios/ios-15-minimum-support`, or let a push to that branch trigger the workflow.
+3. Choose **Run workflow** and select the existing iOS development branch, or let a push to that branch trigger the workflow.
 4. Wait for the run to complete successfully.
 5. Open the run's **Artifacts** section and download `SocialHub-Unsigned-iOS-IPA`.
 6. Extract the downloaded ZIP to obtain `SocialHub-unsigned.ipa`.
 
-The workflow uses Xcode 27.2 / iOS 27.2 SDK and generates the Xcode project from `project.yml` using XcodeGen. The app's minimum deployment target remains iOS 15.0.
+The workflow uses Xcode 27.2 / iOS 27.2 SDK and generates the Xcode project from `project.yml` using XcodeGen. The app's minimum deployment target is iOS 16.0.
 
 ## Signing and installation
 
@@ -23,7 +23,8 @@ The current repository workflow does not create a signed IPA and does not requir
 
 The native SwiftUI app includes:
 - Home dashboard with Instagram, X, Facebook, Discord, Reddit, Threads, LinkedIn, TikTok, and YouTube destinations.
-- Full-screen embedded website browser with hidden address bar, back/forward/reload controls, persistent website data store, and an Open in Safari fallback.
+- Full-screen embedded WebKit browser presented as a full-screen app view, with native back/forward/reload controls, persistent website data store, and an Open in Safari fallback.
+- Hub tiles show only the platform identity and icon, without the small “Open Website” caption.
 - Local account/profile details.
 - Post composer with destination selection, up to four photos, and reusable local drafts.
 - Local activity history, Incognito Mode, appearance settings, help, and privacy information.
