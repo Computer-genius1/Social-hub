@@ -33,3 +33,37 @@ jobs:
           name: SocialHub-iOS-Simulator-App
           path: build/DerivedData/Build/Products/Debug-iphonesimulator/SocialHub.app
           retention-days: 7
+
+      # Launch the app in a simulator and make sure it stays running,
+      # so launch crashes are caught before anyone installs a build.
+      - name: Launch smoke test
+        run: |
+          DEVICE=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | contains("iOS")) | .value[] | select(.name | startswith("iPhone"))][0].udid')
+          echo "Using simulator $DEVICE"
+          xcrun simctl boot "$DEVICE"
+          xcrun simctl bootstatus "$DEVICE" -b
+          xcrun simctl install "$DEVICE" build/DerivedData/Build/Products/Debug-iphonesimulator/SocialHub.app
+          rm -f ~/Library/Logs/DiagnosticReports/SocialHub* || true
+          xcrun simctl launch --terminate-running-process "$DEVICE" com.computergenius.socialhub
+          sleep 15
+          mkdir -p build/smoke
+          xcrun simctl io "$DEVICE" screenshot build/smoke/launch.png || true
+          RUNNING=$(xcrun simctl spawn "$DEVICE" launchctl list | grep "com.computergenius.socialhub" || true)
+          echo "launchctl: $RUNNING"
+          REPORTS=$(ls ~/Library/Logs/DiagnosticReports/SocialHub* 2>/dev/null || true)
+          if [ -n "$REPORTS" ] || ! echo "$RUNNING" | grep -qE "^[0-9]+"; then
+            echo "::error::Social Hub crashed or isn't running after launch"
+            for report in $REPORTS; do echo "===== $report"; head -c 20000 "$report"; done
+            xcrun simctl spawn "$DEVICE" log show --last 2m --predicate 'process == "SocialHub"' --style compact | tail -80 || true
+            exit 1
+          fi
+          echo "Social Hub launched and is still running."
+
+      - name: Upload launch screenshot
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: SocialHub-launch-screenshot
+          path: build/smoke/launch.png
+          if-no-files-found: ignore
+          retention-days: 7
