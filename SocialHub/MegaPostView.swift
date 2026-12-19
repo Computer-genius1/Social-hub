@@ -357,6 +357,7 @@ struct MegaPostView: View {
         guard !picks.isEmpty else { return }
         loadingMedia = true
         Task {
+            // One at a time on purpose: large photos are big in memory while they load.
             var loaded: [MediaItem] = []
             var failed = false
             for pick in picks {
@@ -387,7 +388,9 @@ struct MegaPostView: View {
     private func prepare() {
         guard !didLoadSelection else { return }
         didLoadSelection = true
-        MediaLoader.clearLeftovers()
+        // File clean-up off the main thread, so opening Mega Post never stutters.
+        let cutoff = Date()
+        Task.detached(priority: .utility) { MediaLoader.clearLeftovers(olderThan: cutoff) }
         let hubs = store.megaPostHubs
         let ready = hubs.filter { accounts.service(for: $0) != nil || store.status(for: $0) == .connected }
         selected = Set((ready.isEmpty ? hubs : ready).map(\.id))

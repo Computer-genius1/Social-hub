@@ -41,7 +41,15 @@ final class WellbeingManager: ObservableObject {
     @Published private(set) var hasParentalPasscode: Bool
 
     // State
-    @Published private(set) var usageSeconds: Int
+    /// Counted every second but not published: publishing it re-rendered every
+    /// screen once a second. Screens read `usageMinutes`, which changes once a minute.
+    private var usageSeconds: Int {
+        didSet {
+            let minutes = usageSeconds / 60
+            if minutes != usageMinutes { usageMinutes = minutes }
+        }
+    }
+    @Published private(set) var usageMinutes = 0
     @Published private(set) var lock: AppLock?
     @Published var showBreakReminder = false
     @Published private(set) var passcodeLocked: Bool
@@ -66,6 +74,7 @@ final class WellbeingManager: ObservableObject {
         passcodeLockEnabled = d.bool(forKey: Key.passcodeLock)
         hasParentalPasscode = Keychain.read(Key.parentalKeychain) != nil
         usageSeconds = d.integer(forKey: Key.usage)
+        usageMinutes = usageSeconds / 60
         usageDay = d.string(forKey: Key.usageDay) ?? Self.todayString()
         bonusSeconds = d.integer(forKey: Key.bonus)
         limitOverrideDay = d.string(forKey: Key.overrideDay) ?? ""
@@ -79,6 +88,8 @@ final class WellbeingManager: ObservableObject {
         let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.tick() }
         }
+        // Lets iOS batch the wake-ups with other work, which saves battery.
+        timer.tolerance = 0.25
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
     }
@@ -91,7 +102,7 @@ final class WellbeingManager: ObservableObject {
         if lock == nil {
             usageSeconds += 1
             sessionSeconds += 1
-            if breakReminders && sessionSeconds % 3600 == 0 {
+            if breakReminders && sessionSeconds % 3600 == 0 && !showBreakReminder {
                 showBreakReminder = true
             }
             if usageSeconds % 10 == 0 { defaults.set(usageSeconds, forKey: Key.usage) }
@@ -155,8 +166,6 @@ final class WellbeingManager: ObservableObject {
         if bedtimeStart < bedtimeEnd { return now >= bedtimeStart && now < bedtimeEnd }
         return now >= bedtimeStart || now < bedtimeEnd
     }
-
-    var usageMinutes: Int { usageSeconds / 60 }
 
     var remainingMinutes: Int? {
         guard timeLimitMinutes > 0, limitOverrideDay != usageDay else { return nil }

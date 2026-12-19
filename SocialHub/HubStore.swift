@@ -68,6 +68,7 @@ final class HubStore: ObservableObject {
 
     func remove(_ hub: Hub) {
         hubs.removeAll { $0.id == hub.id }
+        WebViewCache.shared.remove(hub.id)
     }
 
     func move(_ hub: Hub, by offset: Int) {
@@ -114,12 +115,17 @@ final class HubStore: ObservableObject {
                 if hasLoginCookie { result.insert(hub.id) }
             }
             let signedIn = result
-            Task { @MainActor in self.connected = signedIn }
+            Task { @MainActor in
+                // Only publish real changes, so the grid doesn't redraw for nothing.
+                if self.connected != signedIn { self.connected = signedIn }
+            }
         }
     }
 
     /// Deletes this hub's cookies and site data, which signs the person out.
     func signOut(_ hub: Hub, completion: (() -> Void)? = nil) {
+        // A cached page would still show the signed-in site; start fresh next time.
+        WebViewCache.shared.remove(hub.id)
         signedInFlags.remove(hub.id)
         connected.remove(hub.id)
         saveFlags()
@@ -141,6 +147,7 @@ final class HubStore: ObservableObject {
 
     /// Signs out of every hub.
     func clearAllWebsiteData() {
+        WebViewCache.shared.removeAll()
         signedInFlags.removeAll()
         connected.removeAll()
         saveFlags()

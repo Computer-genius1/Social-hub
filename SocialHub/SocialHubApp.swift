@@ -29,6 +29,11 @@ struct SocialHubApp: App {
                 .environmentObject(accounts)
                 .preferredColorScheme(.dark)
                 .tint(Color.hubAccent)
+                .task {
+                    // After the first frame, quietly start WebKit so the first hub opens fast.
+                    try? await Task.sleep(nanoseconds: 600_000_000)
+                    WebViewCache.shared.prewarm()
+                }
                 .onChange(of: scenePhase) { phase in
                     wellbeing.sceneChanged(phase)
                     if phase == .active { store.refreshConnections() }

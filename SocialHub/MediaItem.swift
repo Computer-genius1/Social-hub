@@ -2,6 +2,7 @@ import SwiftUI
 import PhotosUI
 import AVFoundation
 import UniformTypeIdentifiers
+import ImageIO
 
 /// A photo or video attached to a Mega Post, copied into a temporary file in a
 /// format every network accepts (JPEG for photos, MP4 for videos).
@@ -69,9 +70,14 @@ enum MediaLoader {
     }
 
     /// Removes media left over from earlier posts.
-    static func clearLeftovers() {
-        let files = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
-        files.forEach { try? FileManager.default.removeItem(at: $0) }
+    /// Only files created before `cutoff` are removed, so this can run in the
+    /// background without touching media the person is picking right now.
+    static func clearLeftovers(olderThan cutoff: Date = Date()) {
+        let files = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.creationDateKey])) ?? []
+        for file in files {
+            let created = (try? file.resourceValues(forKeys: [.creationDateKey]))?.creationDate ?? .distantPast
+            if created < cutoff { try? FileManager.default.removeItem(at: file) }
+        }
     }
 
     static func load(_ item: PhotosPickerItem) async throws -> MediaItem {
@@ -80,8 +86,24 @@ enum MediaLoader {
             return try await makeVideo(from: movie.url)
         }
         guard let data = try await item.loadTransferable(type: Data.self),
-              let image = UIImage(data: data) else { throw MediaError.unreadable }
+              let image = downsampled(data, maxPixels: 4096) ?? UIImage(data: data) else { throw MediaError.unreadable }
         return try makeImage(from: image)
+    }
+
+    /// Decodes a photo straight to at most `maxPixels` on its longest side, upright.
+    /// A 48-megapixel photo would take about 200 MB to decode in full; this keeps
+    /// memory low and is much faster.
+    static func downsampled(_ data: Data, maxPixels: Int) -> UIImage? {
+        let sourceOptions = [kCGImageSourceShouldCache: false] as CFDictionary
+        guard let source = CGImageSourceCreateWithData(data as CFData, sourceOptions) else { return nil }
+        let options = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxPixels,
+        ] as CFDictionary
+        guard let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, options) else { return nil }
+        return UIImage(cgImage: cgImage)
     }
 
     static func makeImage(from image: UIImage) throws -> MediaItem {

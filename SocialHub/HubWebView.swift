@@ -75,16 +75,32 @@ final class WebViewModel: NSObject, ObservableObject, WKNavigationDelegate, WKUI
         webView.uiDelegate = self
         observations = [
             webView.observe(\.canGoBack, options: [.initial, .new]) { [weak self] view, _ in
-                Task { @MainActor in self?.canGoBack = view.canGoBack }
+                Task { @MainActor in
+                    guard let self, self.canGoBack != view.canGoBack else { return }
+                    self.canGoBack = view.canGoBack
+                }
             },
             webView.observe(\.canGoForward, options: [.initial, .new]) { [weak self] view, _ in
-                Task { @MainActor in self?.canGoForward = view.canGoForward }
+                Task { @MainActor in
+                    guard let self, self.canGoForward != view.canGoForward else { return }
+                    self.canGoForward = view.canGoForward
+                }
             },
             webView.observe(\.isLoading, options: [.initial, .new]) { [weak self] view, _ in
-                Task { @MainActor in self?.isLoading = view.isLoading }
+                Task { @MainActor in
+                    guard let self, self.isLoading != view.isLoading else { return }
+                    self.isLoading = view.isLoading
+                }
             },
             webView.observe(\.estimatedProgress, options: [.initial, .new]) { [weak self] view, _ in
-                Task { @MainActor in self?.progress = view.estimatedProgress }
+                Task { @MainActor in
+                    // Progress fires many times a second; redraw the bar in 5% steps only.
+                    guard let self else { return }
+                    let value = view.estimatedProgress
+                    if value >= 1 || value < self.progress || value - self.progress >= 0.05 {
+                        self.progress = value
+                    }
+                }
             },
             webView.observe(\.url, options: [.initial, .new]) { [weak self] view, _ in
                 Task { @MainActor in
@@ -97,6 +113,28 @@ final class WebViewModel: NSObject, ObservableObject, WKNavigationDelegate, WKUI
     }
 
     var hasMedia: Bool { !media.isEmpty }
+
+    /// Called when the hub's screen opens again: lets its videos play.
+    func resume() {
+        webView.setAllMediaPlaybackSuspended(false, completionHandler: nil)
+    }
+
+    /// Called when the hub's screen closes: stops videos and audio so a cached hub
+    /// never keeps playing in the background.
+    func suspend() {
+        webView.pauseAllMediaPlayback(completionHandler: nil)
+        webView.setAllMediaPlaybackSuspended(true, completionHandler: nil)
+    }
+
+    /// iOS can end a site's web process to free memory (common with video sites on
+    /// iPad). Without this the page would stay blank; reload it instead.
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        if webView.url != nil {
+            webView.reload()
+        } else if let last = currentURL {
+            webView.load(URLRequest(url: last))
+        }
+    }
 
     func loadIfNeeded(_ url: URL?) {
         guard webView.url == nil, let url else { return }
@@ -559,7 +597,7 @@ struct HubBrowserView: View {
     let hub: Hub
     @EnvironmentObject private var store: HubStore
     @Environment(\.dismiss) private var dismiss
-    @StateObject private var model: WebViewModel
+    @ObservedObject private var model: WebViewModel
     @AppStorage("socialhub.closeButtonCorner") private var cornerRaw = Corner.bottomTrailing.rawValue
     @AppStorage("socialhub.closeButtonTipsShown") private var tipsShown = 0
     @State private var dragOffset: CGSize = .zero
@@ -584,7 +622,9 @@ struct HubBrowserView: View {
 
     init(hub: Hub) {
         self.hub = hub
-        _model = StateObject(wrappedValue: WebViewModel(desktopMode: hub.desktopMode, trustedHosts: hub.trustedHosts))
+        // Reuse the hub's web view if it was opened recently, so it reopens instantly
+        // where the person left off.
+        _model = ObservedObject(wrappedValue: WebViewCache.shared.model(for: hub))
     }
 
     private var corner: Corner { Corner(rawValue: cornerRaw) ?? .bottomTrailing }
@@ -638,13 +678,17 @@ struct HubBrowserView: View {
                 }
             }
             model.loadIfNeeded(URL(string: hub.homeURL))
+            model.resume()
             if tipsShown < 2 {
                 tipsShown += 1
                 withAnimation(.easeIn(duration: 0.3).delay(1)) { showTip = true }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 5) { withAnimation { showTip = false } }
             }
         }
-        .onDisappear { store.refreshConnections() }
+        .onDisappear {
+            model.suspend()
+            store.refreshConnections()
+        }
     }
 
     private var closeButton: some View {
@@ -719,5 +763,70 @@ struct HubBrowserView: View {
             .background(Capsule().fill(.black.opacity(0.75)))
             .padding(.horizontal, 24)
             .allowsHitTesting(false)
+    }
+}
+
+/// Keeps the web views of the last few hubs alive, so reopening one is instant and
+/// returns to the same place (feed position, open chat). Cleared when iOS warns that
+/// memory is low.
+@MainActor
+final class WebViewCache {
+    static let shared = WebViewCache()
+
+    private var models: [String: WebViewModel] = [:]
+    /// Most recently used last.
+    private var order: [String] = []
+    private var warmer: WKWebView?
+    private let limit = UIDevice.current.userInterfaceIdiom == .pad ? 4 : 3
+
+    private init() {
+        NotificationCenter.default.addObserver(forName: UIApplication.didReceiveMemoryWarningNotification,
+                                               object: nil, queue: .main) { _ in
+            Task { @MainActor in WebViewCache.shared.removeAll() }
+        }
+    }
+
+    func model(for hub: Hub) -> WebViewModel {
+        if let model = models[hub.id] {
+            touch(hub.id)
+            return model
+        }
+        let model = WebViewModel(desktopMode: hub.desktopMode, trustedHosts: hub.trustedHosts)
+        models[hub.id] = model
+        touch(hub.id)
+        while order.count > limit {
+            let oldest = order.removeFirst()
+            models[oldest] = nil
+        }
+        return model
+    }
+
+    func remove(_ hubID: String) {
+        models[hubID] = nil
+        order.removeAll { $0 == hubID }
+    }
+
+    func removeAll() {
+        models.removeAll()
+        order.removeAll()
+        warmer = nil
+    }
+
+    /// Starts WebKit's web and network processes in the background right after
+    /// launch, so the first hub opens without that start-up delay.
+    func prewarm() {
+        guard warmer == nil, models.isEmpty else { return }
+        let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = .default()
+        let view = WKWebView(frame: .zero, configuration: configuration)
+        view.loadHTMLString("<html></html>", baseURL: nil)
+        warmer = view
+    }
+
+    private func touch(_ id: String) {
+        order.removeAll { $0 == id }
+        order.append(id)
+        // Once a real web view exists, the warm-up one isn't needed.
+        warmer = nil
     }
 }
