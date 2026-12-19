@@ -23,7 +23,8 @@ final class HubStore: ObservableObject {
         let defaults = UserDefaults.standard
         if let data = defaults.data(forKey: Keys.hubs),
            let saved = try? JSONDecoder().decode([Hub].self, from: data) {
-            hubs = saved
+            // Refresh built-in hubs with the latest logos, links and settings.
+            hubs = saved.map { $0.updatedFromCatalog() }
         } else {
             hubs = HubCatalog.defaults
         }
@@ -74,6 +75,16 @@ final class HubStore: ObservableObject {
         let target = index + offset
         guard hubs.indices.contains(target) else { return }
         hubs.swapAt(index, target)
+    }
+
+    /// Moves the hub with `id` to where `targetID` is (drag-and-drop reordering).
+    func move(id: String, to targetID: String) {
+        guard let from = hubs.firstIndex(where: { $0.id == id }),
+              let to = hubs.firstIndex(where: { $0.id == targetID }) else { return }
+        var reordered = hubs
+        let hub = reordered.remove(at: from)
+        reordered.insert(hub, at: to)
+        hubs = reordered
     }
 
     func markSignedIn(_ hubID: String) {

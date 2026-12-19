@@ -5,6 +5,8 @@ Native SwiftUI version of the Social Hub Android app: all your social networks i
 ## Features
 - **Hub grid**: YouTube, TikTok, Instagram, Twitter / X, Facebook, Discord and Reddit tiles by default, each showing **CONNECTED** once you're signed in. Tap a tile to use that network inside Social Hub. Sign-ins are kept on the device, so you stay logged in.
 - **Opening hubs**: by default a tile opens the platform's website inside Social Hub. Turn on **Settings → Hubs → Open in installed apps** to open the platform's own iPhone app when it's installed (Social Hub falls back to the website when it isn't).
+- **Full-screen hubs**: a hub fills the whole screen. The only control is a floating **✕** in the bottom-right corner: tap it to close, hold it for Back, Forward, Reload, Home, Open in Safari, Copy link and Sign out, or drag it to any corner (it remembers where you put it).
+- **Official logos** on every tile. Drag a tile onto another to reorder.
 - **Tile menu** (the ⌄ button or a long press): open in Social Hub, open the platform's app, open in Safari, move earlier or later, sign out, remove.
 - **Add Hub**: Threads, LinkedIn, Bluesky, Pinterest, Twitch, Tumblr, Snapchat, or any website.
 - **Mega Post**: write once (text, up to 4 photos or 1 video, or media with no text), pick your hubs, tap **Post**.
@@ -41,3 +43,18 @@ Every push to `main` runs **iOS IPA** (`.github/workflows/ios-ipa.yml`); you can
 **Instagram** uses the Instagram Graph API through Facebook Login: a Reel container with `upload_type=resumable`, the video uploaded to `rupload.facebook.com`, then `media_publish`. It needs a Business or Creator Instagram account linked to a Facebook Page, and a Meta Business app with the Instagram product and the iOS platform (bundle ID `com.computergenius.socialhub`). Development mode works for accounts with a role on the app. Photo posts still open the site, because the API only accepts photos from a public URL.
 
 **Why the others aren't instant**: Facebook (personal profiles) and Threads only allow posting from developer apps they have reviewed and approved, and TikTok and Instagram photo posts need the photos on a public web server. Until Social Hub has those approvals and a server, Mega Post uses the sites you're already signed in to instead: it opens each site's compose page (`x.com/intent/post`, `threads.com/intent/post`, `bsky.app/intent/compose`, LinkedIn's share composer, `reddit.com/submit`), fills in your text where the site supports it, and for other sites types the text into the post box you tap (only text areas and rich-text editors, never search or login fields). Photos and videos are converted to JPEG/MP4, passed into the page, and set on the site's `<input type=file>` exactly as if you had picked them.
+
+## Security and privacy
+- Mega Post only types text into, and attaches photos and videos to, pages on the hub's own websites. A page on any other site gets nothing.
+- Links that would open another app ask first. Site pop-ups (alerts, confirmations) show as normal iOS alerts.
+- One-tap tokens and the parental passcode hash are kept in the Keychain on this device only, and are cleared on the first launch after a fresh install.
+- The parental passcode allows five wrong tries, then waits (30 seconds, doubling up to 15 minutes). Turning the clock back doesn't reset the daily time limit.
+- With Passcode Lock on, the app switcher shows a lock screen instead of your feeds.
+- Copied text and links stay on this iPhone (no Universal Clipboard) and clear themselves after 30 minutes.
+- Custom hubs and Bluesky servers must use https.
+
+## Tests
+CI builds the app, launches it in a simulator to catch launch crashes, and runs UI tests (`SocialHubUITests`) that open each main screen and open and close a hub with the floating ✕. Run them locally with `xcodebuild test -scheme SocialHub -destination 'platform=iOS Simulator,name=iPhone 16'`.
+
+## Trademarks
+Platform logos come from [Simple Icons](https://simpleicons.org) (CC0). The logos and names are trademarks of their owners; Social Hub isn't affiliated with or endorsed by them.

@@ -9,6 +9,13 @@ enum GlyphStyle: String, Codable {
     case circle
     /// Text cut out of a filled rounded square.
     case square
+    /// An official brand logo from the asset catalog (`logo-<glyph>`).
+    case logo
+
+    init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = GlyphStyle(rawValue: raw) ?? .symbol
+    }
 }
 
 /// A social network (or any website) shown as a tile on the home screen.
@@ -35,6 +42,74 @@ struct Hub: Codable, Identifiable, Hashable {
     var desktopMode: Bool = false
     var supportsMegaPost: Bool = true
     var isCustom: Bool = false
+
+    init(id: String, name: String, homeURL: String, composeTemplate: String? = nil, gradient: [String],
+         glyph: String, glyphStyle: GlyphStyle = .symbol, darkForeground: Bool = false,
+         cookieDomain: String? = nil, extraDomains: [String] = [], loginCookies: [String] = [],
+         signedInPathPrefix: String? = nil, desktopMode: Bool = false, supportsMegaPost: Bool = true,
+         isCustom: Bool = false) {
+        self.id = id
+        self.name = name
+        self.homeURL = homeURL
+        self.composeTemplate = composeTemplate
+        self.gradient = gradient
+        self.glyph = glyph
+        self.glyphStyle = glyphStyle
+        self.darkForeground = darkForeground
+        self.cookieDomain = cookieDomain
+        self.extraDomains = extraDomains
+        self.loginCookies = loginCookies
+        self.signedInPathPrefix = signedInPathPrefix
+        self.desktopMode = desktopMode
+        self.supportsMegaPost = supportsMegaPost
+        self.isCustom = isCustom
+    }
+
+    /// Tolerant decoding: a field added or changed in a later version never makes
+    /// saved hubs unreadable.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        name = try c.decode(String.self, forKey: .name)
+        homeURL = try c.decode(String.self, forKey: .homeURL)
+        composeTemplate = try c.decodeIfPresent(String.self, forKey: .composeTemplate)
+        gradient = (try? c.decodeIfPresent([String].self, forKey: .gradient)) ?? ["546E7A", "37474F"]
+        glyph = (try? c.decodeIfPresent(String.self, forKey: .glyph)) ?? "globe"
+        glyphStyle = (try? c.decodeIfPresent(GlyphStyle.self, forKey: .glyphStyle)) ?? .symbol
+        darkForeground = (try? c.decodeIfPresent(Bool.self, forKey: .darkForeground)) ?? false
+        cookieDomain = try? c.decodeIfPresent(String.self, forKey: .cookieDomain)
+        extraDomains = (try? c.decodeIfPresent([String].self, forKey: .extraDomains)) ?? []
+        loginCookies = (try? c.decodeIfPresent([String].self, forKey: .loginCookies)) ?? []
+        signedInPathPrefix = try? c.decodeIfPresent(String.self, forKey: .signedInPathPrefix)
+        desktopMode = (try? c.decodeIfPresent(Bool.self, forKey: .desktopMode)) ?? false
+        supportsMegaPost = (try? c.decodeIfPresent(Bool.self, forKey: .supportsMegaPost)) ?? true
+        isCustom = (try? c.decodeIfPresent(Bool.self, forKey: .isCustom)) ?? false
+    }
+
+    /// The latest built-in definition of this hub, keeping the person's own server
+    /// address for Mastodon.
+    func updatedFromCatalog() -> Hub {
+        guard !isCustom, var latest = HubCatalog.all.first(where: { $0.id == id }) else { return self }
+        if id == "mastodon" {
+            latest.homeURL = homeURL
+            latest.composeTemplate = composeTemplate
+            latest.cookieDomain = cookieDomain
+        }
+        return latest
+    }
+
+    /// Hosts whose pages belong to this hub (Mega Post only fills in text and
+    /// media on these).
+    var trustedHosts: [String] {
+        var hosts = dataDomains
+        if let host = URL(string: homeURL)?.host { hosts.append(host.droppingWWW) }
+        return Array(Set(hosts.map { $0.lowercased() }))
+    }
+
+    func isTrusted(_ url: URL?) -> Bool {
+        guard let host = url?.host?.lowercased() else { return false }
+        return trustedHosts.contains { host == $0 || host.hasSuffix("." + $0) }
+    }
 
     var canDetectSignIn: Bool { !loginCookies.isEmpty || signedInPathPrefix != nil }
 
@@ -139,32 +214,32 @@ extension String {
 enum HubCatalog {
     static let all: [Hub] = [
         Hub(id: "youtube", name: "YouTube", homeURL: "https://m.youtube.com",
-            gradient: ["E53935", "B71C1C"], glyph: "play.rectangle.fill",
+            gradient: ["E53935", "B71C1C"], glyph: "youtube", glyphStyle: .logo,
             cookieDomain: "youtube.com", extraDomains: ["google.com"],
             loginCookies: ["LOGIN_INFO", "SAPISID", "__Secure-3PSID"]),
         Hub(id: "tiktok", name: "TikTok", homeURL: "https://www.tiktok.com",
-            gradient: ["1C1C1E", "0A0A0A"], glyph: "music.note",
+            gradient: ["1C1C1E", "0A0A0A"], glyph: "tiktok", glyphStyle: .logo,
             cookieDomain: "tiktok.com", loginCookies: ["sessionid", "sid_tt"]),
         Hub(id: "instagram", name: "Instagram", homeURL: "https://www.instagram.com",
-            gradient: ["8E3BC0", "E1306C", "FD1D1D"], glyph: "camera",
+            gradient: ["8E3BC0", "E1306C", "FD1D1D"], glyph: "instagram", glyphStyle: .logo,
             cookieDomain: "instagram.com", loginCookies: ["sessionid", "ds_user_id"]),
         Hub(id: "x", name: "Twitter / X", homeURL: "https://x.com",
             composeTemplate: "https://x.com/intent/post?text={text}",
-            gradient: ["161616", "000000"], glyph: "𝕏", glyphStyle: .text,
+            gradient: ["161616", "000000"], glyph: "x", glyphStyle: .logo,
             cookieDomain: "x.com", extraDomains: ["twitter.com"], loginCookies: ["auth_token", "twid"]),
         Hub(id: "facebook", name: "Facebook", homeURL: "https://m.facebook.com",
-            gradient: ["1877F2", "0D57B8"], glyph: "f", glyphStyle: .circle,
+            gradient: ["1877F2", "0D57B8"], glyph: "facebook", glyphStyle: .logo,
             cookieDomain: "facebook.com", loginCookies: ["c_user"]),
         Hub(id: "discord", name: "Discord", homeURL: "https://discord.com/app",
-            gradient: ["5865F2", "4752C4"], glyph: "gamecontroller.fill",
+            gradient: ["5865F2", "4752C4"], glyph: "discord", glyphStyle: .logo,
             cookieDomain: "discord.com", signedInPathPrefix: "/channels", desktopMode: true),
         Hub(id: "reddit", name: "Reddit", homeURL: "https://www.reddit.com",
             composeTemplate: "https://www.reddit.com/submit?type=TEXT&title={title}&text={rest}",
-            gradient: ["FF5700", "FF4500"], glyph: "r", glyphStyle: .circle,
+            gradient: ["FF5700", "FF4500"], glyph: "reddit", glyphStyle: .logo,
             cookieDomain: "reddit.com", loginCookies: ["reddit_session"]),
         Hub(id: "threads", name: "Threads", homeURL: "https://www.threads.com",
             composeTemplate: "https://www.threads.com/intent/post?text={text}",
-            gradient: ["2A2A2A", "000000"], glyph: "at",
+            gradient: ["2A2A2A", "000000"], glyph: "threads", glyphStyle: .logo,
             cookieDomain: "threads.com", extraDomains: ["threads.net"], loginCookies: ["sessionid"]),
         Hub(id: "linkedin", name: "LinkedIn", homeURL: "https://www.linkedin.com",
             composeTemplate: "https://www.linkedin.com/feed/?shareActive=true&text={text}",
@@ -172,23 +247,23 @@ enum HubCatalog {
             cookieDomain: "linkedin.com", loginCookies: ["li_at"]),
         Hub(id: "bluesky", name: "Bluesky", homeURL: "https://bsky.app",
             composeTemplate: "https://bsky.app/intent/compose?text={text}",
-            gradient: ["1185FE", "0560C9"], glyph: "cloud.fill", cookieDomain: "bsky.app"),
+            gradient: ["1185FE", "0560C9"], glyph: "bluesky", glyphStyle: .logo, cookieDomain: "bsky.app"),
         Hub(id: "mastodon", name: "Mastodon", homeURL: "https://mastodon.social",
             composeTemplate: "https://mastodon.social/share?text={text}",
-            gradient: ["6364FF", "563ACC"], glyph: "m", glyphStyle: .square,
+            gradient: ["6364FF", "563ACC"], glyph: "mastodon", glyphStyle: .logo,
             cookieDomain: "mastodon.social"),
         Hub(id: "pinterest", name: "Pinterest", homeURL: "https://www.pinterest.com",
-            gradient: ["E60023", "AD081B"], glyph: "P", glyphStyle: .circle,
+            gradient: ["E60023", "AD081B"], glyph: "pinterest", glyphStyle: .logo,
             cookieDomain: "pinterest.com", loginCookies: ["_auth"], supportsMegaPost: false),
         Hub(id: "twitch", name: "Twitch", homeURL: "https://m.twitch.tv",
-            gradient: ["9146FF", "6A2BD9"], glyph: "tv.fill",
+            gradient: ["9146FF", "6A2BD9"], glyph: "twitch", glyphStyle: .logo,
             cookieDomain: "twitch.tv", loginCookies: ["auth-token"], supportsMegaPost: false),
         Hub(id: "tumblr", name: "Tumblr", homeURL: "https://www.tumblr.com",
             composeTemplate: "https://www.tumblr.com/new/text",
-            gradient: ["35465C", "001935"], glyph: "t", glyphStyle: .square,
+            gradient: ["35465C", "001935"], glyph: "tumblr", glyphStyle: .logo,
             cookieDomain: "tumblr.com", loginCookies: ["logged_in"]),
         Hub(id: "snapchat", name: "Snapchat", homeURL: "https://web.snapchat.com",
-            gradient: ["FFFC00", "F5D000"], glyph: "👻", glyphStyle: .text, darkForeground: true,
+            gradient: ["FFFC00", "F5D000"], glyph: "snapchat", glyphStyle: .logo, darkForeground: true,
             cookieDomain: "snapchat.com", desktopMode: true, supportsMegaPost: false),
     ]
 

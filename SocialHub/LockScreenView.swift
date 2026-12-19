@@ -5,13 +5,23 @@ import SwiftUI
 /// sheets are drawn above the root view.
 struct WellbeingGuard: ViewModifier {
     @EnvironmentObject private var wellbeing: WellbeingManager
+    @Environment(\.scenePhase) private var scenePhase
+
+    /// With Passcode Lock on, hide the screen whenever the app isn't in front, so the
+    /// app switcher's snapshot doesn't show feeds or messages.
+    private var showPrivacyCover: Bool {
+        wellbeing.passcodeLockEnabled && scenePhase != .active && wellbeing.lock == nil
+    }
 
     func body(content: Content) -> some View {
         content
+            .accessibilityHidden(wellbeing.lock != nil || showPrivacyCover)
             .overlay {
                 if let lock = wellbeing.lock {
                     LockScreenView(lock: lock)
                         .transition(.opacity)
+                } else if showPrivacyCover {
+                    PrivacyCover()
                 }
             }
             .overlay(alignment: .top) {
@@ -22,6 +32,19 @@ struct WellbeingGuard: ViewModifier {
             }
             .animation(.easeInOut(duration: 0.25), value: wellbeing.lock)
             .animation(.spring(), value: wellbeing.showBreakReminder)
+    }
+}
+
+/// Plain cover shown in the app switcher when Passcode Lock is on.
+struct PrivacyCover: View {
+    var body: some View {
+        ZStack {
+            Color.hubBackground
+            Image(systemName: "lock.fill")
+                .font(.system(size: 44, weight: .semibold))
+                .foregroundStyle(Color.hubAccent)
+        }
+        .ignoresSafeArea()
     }
 }
 
@@ -151,7 +174,7 @@ struct LockScreenView: View {
                     if digits.count == 4 { check() }
                 }
             if wrongCode {
-                Text("That passcode isn't right.").font(.footnote).foregroundStyle(.red)
+                Text(wellbeing.parentalLockoutText ?? "That passcode isn't right.").font(.footnote).foregroundStyle(.red)
             }
         }
     }

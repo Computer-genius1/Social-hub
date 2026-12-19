@@ -58,6 +58,29 @@ jobs:
             exit 1
           fi
           echo "Social Hub launched and is still running."
+          echo "DEVICE=$DEVICE" >> "$GITHUB_ENV"
+
+      # Taps through the home screen, Settings, Add Hub, Mega Post, and opens a hub
+      # full screen and closes it with the floating X.
+      - name: UI tests
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project SocialHub.xcodeproj \
+            -scheme SocialHub \
+            -destination "id=$DEVICE" \
+            -derivedDataPath build/DerivedData \
+            -resultBundlePath build/UITests.xcresult \
+            test 2>&1 | tail -150
+
+      - name: Upload UI test results
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: SocialHub-UITests-results
+          path: build/UITests.xcresult
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Upload launch screenshot
         if: always()

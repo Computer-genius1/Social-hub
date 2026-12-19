@@ -171,6 +171,7 @@ struct MegaPostView: View {
                              matching: .images, photoLibrary: .shared()) {
                     mediaButtonLabel("Photos", systemImage: "photo.on.rectangle.angled")
                 }
+                .disabled(!hasVideo && media.count >= 4)
                 PhotosPicker(selection: $videoPicks, maxSelectionCount: 1, matching: .videos,
                              preferredItemEncoding: .current, photoLibrary: .shared()) {
                     mediaButtonLabel("Video", systemImage: "video.fill")
@@ -347,7 +348,9 @@ struct MegaPostView: View {
                 do { loaded.append(try await MediaLoader.load(pick)) } catch { failed = true }
             }
             withAnimation {
-                if kind == .video || hasVideo {
+                if loaded.isEmpty {
+                    // Nothing could be read: keep what was already attached.
+                } else if kind == .video || hasVideo {
                     // A video replaces everything; photos replace a video.
                     media.forEach { $0.deleteFile() }
                     media = loaded
@@ -383,7 +386,7 @@ struct MegaPostView: View {
         postMedia = media
         postHubs = store.megaPostHubs.filter { selected.contains($0.id) }
         states = [:]
-        if !postText.isEmpty { UIPasteboard.general.string = postText }
+        if !postText.isEmpty { Clipboard.copy(postText) }
 
         var guided: [Hub] = []
         for hub in postHubs {
@@ -604,7 +607,7 @@ struct MegaPostView: View {
                 VStack(alignment: .trailing, spacing: 8) {
                     if !postText.isEmpty {
                         Button(showCopied ? "Copied" : "Copy") {
-                            UIPasteboard.general.string = postText
+                            Clipboard.copy(postText)
                             showCopied = true
                         }
                     }
@@ -682,7 +685,7 @@ struct MegaPostView: View {
         states[guidedQueue[index].id] = posted ? .finished : .skipped
         showCopied = false
         composerReloads = 0
-        if !postText.isEmpty { UIPasteboard.general.string = postText }
+        if !postText.isEmpty { Clipboard.copy(postText) }
         if posted { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
         screen = index + 1 < guidedQueue.count ? .guided(index + 1) : .progress
         store.refreshConnections()

@@ -24,7 +24,9 @@ final class WellbeingManager: ObservableObject {
         static let overrideDay = "wb.limitOverrideDay"
         static let bedtimeOverride = "wb.bedtimeOverrideUntil"
         static let parentalKeychain = "socialhub.parental-passcode"
-    }
+        static let failedAttempts = "wb.parentalFailedAttempts"
+        static let lockoutUntil = "wb.parentalLockoutUntil"
+            }
 
     private let defaults = UserDefaults.standard
 
@@ -120,7 +122,8 @@ final class WellbeingManager: ObservableObject {
 
     private func rollDayIfNeeded() {
         let today = Self.todayString()
-        guard today != usageDay else { return }
+        // Days only move forward: turning the clock back can't hand out a fresh allowance.
+        guard today > usageDay else { return }
         usageDay = today
         usageSeconds = 0
         bonusSeconds = 0
@@ -212,9 +215,35 @@ final class WellbeingManager: ObservableObject {
 
     // MARK: Parental passcode
 
+    /// Checks the parental passcode. After five wrong tries, further tries are refused
+    /// for a while (30 seconds, doubling each time, up to 15 minutes), so the four
+    /// digits can't simply be guessed one after another.
     func verifyParentalPasscode(_ code: String) -> Bool {
-        guard let stored = Keychain.read(Key.parentalKeychain) else { return false }
-        return stored == Self.hash(code)
+        guard let stored = Keychain.read(Key.parentalKeychain), parentalLockoutText == nil else { return false }
+        if stored == Self.hash(code) {
+            defaults.set(0, forKey: Key.failedAttempts)
+            defaults.removeObject(forKey: Key.lockoutUntil)
+            return true
+        }
+        let failures = defaults.integer(forKey: Key.failedAttempts) + 1
+        defaults.set(failures, forKey: Key.failedAttempts)
+        if failures >= 5 {
+            let seconds = min(30 * pow(2, Double(failures - 5)), 900)
+            defaults.set(Date().addingTimeInterval(seconds), forKey: Key.lockoutUntil)
+        }
+        return false
+    }
+
+    /// Why the passcode can't be tried right now, or nil when it can.
+    var parentalLockoutText: String? {
+        guard let until = defaults.object(forKey: Key.lockoutUntil) as? Date else { return nil }
+        let remaining = until.timeIntervalSinceNow
+        // A lockout far in the future means the clock was moved; cap it.
+        guard remaining > 0 else { return nil }
+        let wait = Int(min(remaining, 900).rounded(.up))
+        return wait >= 60
+            ? "Too many wrong tries. Try again in \((wait + 59) / 60) min."
+            : "Too many wrong tries. Try again in \(wait) s."
     }
 
     func setParentalPasscode(_ code: String?) {
@@ -224,6 +253,8 @@ final class WellbeingManager: ObservableObject {
             Keychain.delete(Key.parentalKeychain)
         }
         hasParentalPasscode = code != nil
+        defaults.set(0, forKey: Key.failedAttempts)
+        defaults.removeObject(forKey: Key.lockoutUntil)
     }
 
     // MARK: Settings
@@ -301,5 +332,23 @@ enum Keychain {
 
     static func delete(_ key: String) {
         SecItemDelete(query(key) as CFDictionary)
+    }
+
+    /// Removes everything this app stored in the Keychain.
+    static func deleteAll() {
+        SecItemDelete([kSecClass as String: kSecClassGenericPassword,
+                       kSecAttrService as String: "com.computergenius.socialhub"] as CFDictionary)
+    }
+
+    /// Keychain items survive deleting the app, but settings don't. On the first launch
+    /// after an install, clear leftovers so a previous owner's sign-ins and tokens
+    /// don't come back.
+    static func clearIfFreshInstall() {
+        let marker = "socialhub.installed"
+        let defaults = UserDefaults.standard
+        guard !defaults.bool(forKey: marker) else { return }
+        // People updating from an earlier build already have saved hubs: keep their data.
+        if defaults.object(forKey: "socialhub.hubs.v1") == nil { deleteAll() }
+        defaults.set(true, forKey: marker)
     }
 }

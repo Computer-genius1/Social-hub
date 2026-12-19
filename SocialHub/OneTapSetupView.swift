@@ -135,7 +135,10 @@ struct BlueskySetupView: View {
     private func connect() {
         let cleanedHandle = handle.trimmed.replacingOccurrences(of: "@", with: "")
         var serverURL = server.trimmed
-        if !serverURL.lowercased().hasPrefix("http") { serverURL = "https://" + serverURL }
+        // The app password is sent to this server, so only https is allowed.
+        if serverURL.lowercased().hasPrefix("http://") { serverURL.removeFirst("http://".count) }
+        if !serverURL.lowercased().hasPrefix("https://") { serverURL = "https://" + serverURL }
+        while serverURL.hasSuffix("/") { serverURL.removeLast() }
         let credentials = BlueskyCredentials(service: serverURL, identifier: cleanedHandle, appPassword: appPassword.trimmed)
         working = true
         error = nil
@@ -509,7 +512,7 @@ private struct CopyableValue: View {
             }
             Spacer()
             Button(copied ? "Copied" : "Copy") {
-                UIPasteboard.general.string = value
+                Clipboard.copy(value)
                 copied = true
             }
             .font(.footnote.weight(.semibold))

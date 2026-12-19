@@ -7,6 +7,17 @@ struct SocialHubApp: App {
     @StateObject private var accounts = DirectAccounts()
     @Environment(\.scenePhase) private var scenePhase
 
+    init() {
+        if ProcessInfo.processInfo.arguments.contains("-ui-testing") {
+            // UI tests start from a clean, default app every time.
+            if let domain = Bundle.main.bundleIdentifier {
+                UserDefaults.standard.removePersistentDomain(forName: domain)
+            }
+            Keychain.deleteAll()
+        }
+        Keychain.clearIfFreshInstall()
+    }
+
     var body: some Scene {
         WindowGroup {
             // WellbeingGuard reads the environment objects, so it must sit inside

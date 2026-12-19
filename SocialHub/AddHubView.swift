@@ -9,10 +9,11 @@ struct AddHubView: View {
     private var normalizedCustomURL: URL? {
         var text = customURL.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return nil }
-        if !text.lowercased().hasPrefix("http://") && !text.lowercased().hasPrefix("https://") {
-            text = "https://" + text
-        }
-        guard let url = URL(string: text), let host = url.host, host.contains(".") else { return nil }
+        // Sign-ins travel over the connection, so custom hubs always use https.
+        if text.lowercased().hasPrefix("http://") { text.removeFirst("http://".count) }
+        if !text.lowercased().hasPrefix("https://") { text = "https://" + text }
+        guard let url = URL(string: text), url.scheme?.lowercased() == "https",
+              let host = url.host, host.contains("."), !host.hasPrefix("."), !host.hasSuffix(".") else { return nil }
         return url
     }
 

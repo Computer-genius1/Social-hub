@@ -24,13 +24,25 @@ struct HomeView: View {
                         } menu: {
                             tileMenu(for: hub)
                         }
+                        // Drag a tile onto another to reorder.
+                        .draggable(hub.id) {
+                            HubBadge(hub: hub, size: 72)
+                        }
+                        .dropDestination(for: String.self) { ids, _ in
+                            guard let id = ids.first, id != hub.id else { return false }
+                            withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { store.move(id: id, to: hub.id) }
+                            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                            return true
+                        }
                     }
                     ActionTile(title: "Add Hub", subtitle: nil, symbol: "plus", style: .dashed) {
                         showAddHub = true
                     }
+                    .accessibilityIdentifier("add-hub")
                     ActionTile(title: "Mega Post", subtitle: "POST EVERYWHERE", symbol: "paperplane.fill", style: .solid) {
                         showMegaPost = true
                     }
+                    .accessibilityIdentifier("mega-post")
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 16)
@@ -77,6 +89,7 @@ struct HomeView: View {
                         .frame(width: 44, height: 44)
                 }
                 .accessibilityLabel("Settings")
+                .accessibilityIdentifier("settings")
             }
         }
         .padding(.horizontal, 16)
@@ -172,6 +185,7 @@ struct HubTile<MenuContent: View>: View {
             )
         }
         .buttonStyle(TilePressStyle())
+        .accessibilityIdentifier("hub-\(hub.id)")
         .contextMenu { menu() }
         .overlay(alignment: .topTrailing) {
             Menu(content: menu) {
@@ -279,6 +293,13 @@ struct HubGlyph: View {
                         .foregroundStyle(base)
                         .offset(y: size * 0.04)
                 }
+            case .logo:
+                Image("logo-\(hub.glyph)")
+                    .renderingMode(.template)
+                    .resizable()
+                    .scaledToFit()
+                    .foregroundStyle(foreground)
+                    .padding(size * 0.06)
             case .square:
                 ZStack {
                     RoundedRectangle(cornerRadius: size * 0.22, style: .continuous).fill(foreground)

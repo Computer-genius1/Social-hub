@@ -40,6 +40,8 @@ final class WebViewModel: NSObject, ObservableObject, WKNavigationDelegate, WKUI
     var onURLChange: ((URL) -> Void)?
 
     private let media: [MediaItem]
+    /// Mega Post text and media are only handed to pages on these hosts.
+    private let trustedHosts: [String]
     private var observations: [NSKeyValueObservation] = []
     private var transferTask: Task<Void, Never>?
     private var transferGeneration = 0
@@ -47,12 +49,13 @@ final class WebViewModel: NSObject, ObservableObject, WKNavigationDelegate, WKUI
     /// Largest total size sent into a web page (bigger files are attached with the site's own button).
     static let maxWebMediaBytes = 200 * 1024 * 1024
 
-    init(desktopMode: Bool, autoFillText: String? = nil, media: [MediaItem] = []) {
+    init(desktopMode: Bool, autoFillText: String? = nil, media: [MediaItem] = [], trustedHosts: [String] = []) {
         self.media = media
+        self.trustedHosts = trustedHosts
         let configuration = WKWebViewConfiguration()
         let proxy = ScriptMessageProxy()
         configuration.userContentController.add(proxy, name: "socialhub")
-        if let autoFillText, let script = Self.autoFillScript(for: autoFillText) {
+        if let autoFillText, let script = Self.autoFillScript(for: autoFillText, hosts: trustedHosts) {
             configuration.userContentController.addUserScript(
                 WKUserScript(source: script, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
         }
@@ -117,11 +120,16 @@ final class WebViewModel: NSObject, ObservableObject, WKNavigationDelegate, WKUI
     /// Mega Post helper for sites that can't be pre-filled by URL: the first time the
     /// person taps an empty post box (a textarea or rich-text editor, never a plain
     /// input such as search or login), the post is typed into it.
-    private static func autoFillScript(for text: String) -> String? {
-        guard let literal = jsonLiteral(text) else { return nil }
+    private static func autoFillScript(for text: String, hosts: [String]) -> String? {
+        guard let literal = jsonLiteral(text),
+              let hostData = try? JSONEncoder().encode(hosts), let hostList = String(data: hostData, encoding: .utf8) else { return nil }
         return """
         (function () {
           if (window.__socialHubFill) { return; }
+          var hosts = \(hostList);
+          var here = location.hostname.toLowerCase();
+          var trusted = hosts.length === 0 || hosts.some(function (h) { return here === h || here.slice(-(h.length + 1)) === '.' + h; });
+          if (!trusted) { return; }
           var text = \(literal);
           var filled = false;
           function isPostBox(el) {
@@ -260,7 +268,19 @@ final class WebViewModel: NSObject, ObservableObject, WKNavigationDelegate, WKUI
         }
     }
 
+    /// Whether the page now showing belongs to the hub.
+    private var pageIsTrusted: Bool {
+        guard !trustedHosts.isEmpty else { return true }
+        guard let host = webView.url?.host?.lowercased() else { return false }
+        return trustedHosts.contains { host == $0 || host.hasSuffix("." + $0) }
+    }
+
     private func transferAndAttach() async {
+        // Never hand the person's photos and videos to a page from another site.
+        guard pageIsTrusted else {
+            mediaState = .idle
+            return
+        }
         guard await runJavaScript(Self.mediaHelperScript) as? Bool == true else {
             mediaState = .failed
             return
@@ -327,12 +347,65 @@ final class WebViewModel: NSObject, ObservableObject, WKNavigationDelegate, WKUI
         if ["http", "https", "about", "blob", "data"].contains(scheme) {
             return .allow
         }
-        // App links (mailto:, tel:, app schemes) open only when the person tapped them,
-        // so a site can't bounce them out of Social Hub on its own.
+        // App links (mailto:, tel:, app schemes) open only when the person tapped them
+        // and confirms, so a site can't bounce them into another app on its own.
         if navigationAction.navigationType == .linkActivated {
-            _ = await UIApplication.shared.open(url)
+            let target = url.scheme.map { "“\($0):” link" } ?? "link"
+            if await confirm(title: "Open in another app?", message: "This page wants to open a \(target) outside Social Hub.",
+                             confirmTitle: "Open") {
+                _ = await UIApplication.shared.open(url)
+            }
         }
         return .cancel
+    }
+
+    // MARK: Page dialogs (alert / confirm / prompt)
+
+    func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String,
+                 initiatedByFrame frame: WKFrameInfo) async {
+        _ = await present(title: frame.request.url?.host, message: message, actions: [("OK", .cancel)])
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String,
+                 initiatedByFrame frame: WKFrameInfo) async -> Bool {
+        await present(title: frame.request.url?.host, message: message, actions: [("Cancel", .cancel), ("OK", .default)]) == 1
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String,
+                 defaultText: String?, initiatedByFrame frame: WKFrameInfo) async -> String? {
+        await withCheckedContinuation { continuation in
+            let alert = UIAlertController(title: frame.request.url?.host, message: prompt, preferredStyle: .alert)
+            alert.addTextField { $0.text = defaultText }
+            alert.addAction(UIAlertAction(title: "Cancel", style: .cancel) { _ in continuation.resume(returning: nil) })
+            alert.addAction(UIAlertAction(title: "OK", style: .default) { [weak alert] _ in
+                continuation.resume(returning: alert?.textFields?.first?.text ?? "")
+            })
+            guard let top = Self.topViewController() else { continuation.resume(returning: nil); return }
+            top.present(alert, animated: true)
+        }
+    }
+
+    private func confirm(title: String, message: String, confirmTitle: String) async -> Bool {
+        await present(title: title, message: message, actions: [("Cancel", .cancel), (confirmTitle, .default)]) == 1
+    }
+
+    /// Shows an alert and returns the index of the tapped action.
+    private func present(title: String?, message: String, actions: [(String, UIAlertAction.Style)]) async -> Int {
+        await withCheckedContinuation { continuation in
+            guard let top = Self.topViewController() else { continuation.resume(returning: 0); return }
+            let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
+            for (index, action) in actions.enumerated() {
+                alert.addAction(UIAlertAction(title: action.0, style: action.1) { _ in continuation.resume(returning: index) })
+            }
+            top.present(alert, animated: true)
+        }
+    }
+
+    static func topViewController() -> UIViewController? {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        var top = scenes.flatMap(\.windows).first(where: \.isKeyWindow)?.rootViewController
+        while let next = top?.presentedViewController, !next.isBeingDismissed { top = next }
+        return top
     }
 
     private static func jsonLiteral(_ string: String) -> String? {
@@ -362,7 +435,8 @@ struct HubWebPane: View {
         self.url = url
         self.autoFillText = autoFillText
         _model = StateObject(wrappedValue: WebViewModel(desktopMode: desktopMode ?? hub.desktopMode,
-                                                        autoFillText: autoFillText, media: media))
+                                                        autoFillText: autoFillText, media: media,
+                                                        trustedHosts: hub.trustedHosts))
     }
 
     var body: some View {
@@ -405,7 +479,7 @@ struct HubWebPane: View {
                         Button { UIApplication.shared.open(current) } label: {
                             Label("Open in Safari", systemImage: "safari")
                         }
-                        Button { UIPasteboard.general.url = current } label: {
+                        Button { Clipboard.copy(current.absoluteString) } label: {
                             Label("Copy link", systemImage: "link")
                         }
                     }
@@ -477,31 +551,164 @@ struct HubWebPane: View {
     }
 }
 
-/// Full-screen browser for one hub, opened by tapping its tile.
+/// Full-screen browser for one hub, opened by tapping its tile. The site fills the
+/// screen; a single floating X closes it (hold it for more, drag it to move it).
 struct HubBrowserView: View {
     let hub: Hub
     @EnvironmentObject private var store: HubStore
     @Environment(\.dismiss) private var dismiss
+    @StateObject private var model: WebViewModel
+    @AppStorage("socialhub.closeButtonCorner") private var cornerRaw = Corner.bottomTrailing.rawValue
+    @AppStorage("socialhub.closeButtonTipsShown") private var tipsShown = 0
+    @State private var dragOffset: CGSize = .zero
+    @State private var containerSize: CGSize = .zero
+    @State private var showTip = false
+
+    enum Corner: String, CaseIterable {
+        case topLeading, topTrailing, bottomLeading, bottomTrailing
+
+        var alignment: Alignment {
+            switch self {
+            case .topLeading: return .topLeading
+            case .topTrailing: return .topTrailing
+            case .bottomLeading: return .bottomLeading
+            case .bottomTrailing: return .bottomTrailing
+            }
+        }
+
+        var isTop: Bool { self == .topLeading || self == .topTrailing }
+        var isLeading: Bool { self == .topLeading || self == .bottomLeading }
+    }
+
+    init(hub: Hub) {
+        self.hub = hub
+        _model = StateObject(wrappedValue: WebViewModel(desktopMode: hub.desktopMode, trustedHosts: hub.trustedHosts))
+    }
+
+    private var corner: Corner { Corner(rawValue: cornerRaw) ?? .bottomTrailing }
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 12) {
-                Button { dismiss() } label: {
-                    Image(systemName: "xmark").font(.system(size: 18, weight: .semibold))
-                        .frame(width: 36, height: 36)
+        GeometryReader { geometry in
+            ZStack(alignment: corner.alignment) {
+                VStack(spacing: 0) {
+                    // Status bar area, tinted like the site.
+                    Color.hubBackground
+                        .frame(height: geometry.safeAreaInsets.top)
+                    ZStack(alignment: .top) {
+                        WebViewContainer(webView: model.webView)
+                        if model.isLoading {
+                            ProgressView(value: model.progress)
+                                .progressViewStyle(.linear)
+                                .tint(Color.hubAccent)
+                        }
+                    }
                 }
-                .accessibilityLabel("Close \(hub.name)")
-                HubBadge(hub: hub, size: 30)
-                Text(hub.name).font(.headline)
-                Spacer()
+                .ignoresSafeArea(edges: [.top, .bottom])
+
+                closeButton
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, corner.isTop ? 10 : 6)
+                    .offset(dragOffset)
+
+                if showTip {
+                    tip
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: corner.isTop ? .top : .bottom)
+                        .padding(.vertical, corner.isTop ? 120 : 90)
+                        .transition(.opacity)
+                }
             }
-            .foregroundStyle(.white)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            .background(Color.hubCard)
-            HubWebPane(hub: hub)
+            .frame(width: geometry.size.width, height: geometry.size.height)
+            .coordinateSpace(name: "browser")
+            .background(Color.hubBackground.ignoresSafeArea())
+            .onAppear { containerSize = geometry.size }
+            .onChange(of: geometry.size) { size in
+                containerSize = size
+                dragOffset = .zero
+            }
         }
-        .background(Color.hubBackground.ignoresSafeArea())
+        .persistentSystemOverlays(.hidden)
+        .onAppear {
+            let store = self.store
+            let hub = self.hub
+            model.onURLChange = { url in
+                if let prefix = hub.signedInPathPrefix, url.path.hasPrefix(prefix) {
+                    store.markSignedIn(hub.id)
+                }
+            }
+            model.loadIfNeeded(URL(string: hub.homeURL))
+            if tipsShown < 2 {
+                tipsShown += 1
+                withAnimation(.easeIn(duration: 0.3).delay(1)) { showTip = true }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 5) { withAnimation { showTip = false } }
+            }
+        }
         .onDisappear { store.refreshConnections() }
+    }
+
+    private var closeButton: some View {
+        Menu {
+            Button { model.webView.goBack() } label: { Label("Back", systemImage: "chevron.backward") }
+                .disabled(!model.canGoBack)
+            Button { model.webView.goForward() } label: { Label("Forward", systemImage: "chevron.forward") }
+                .disabled(!model.canGoForward)
+            Button { model.webView.reload() } label: { Label("Reload", systemImage: "arrow.clockwise") }
+            Button { model.load(URL(string: hub.homeURL)) } label: { Label("\(hub.name) home", systemImage: "house") }
+            Divider()
+            if let current = model.currentURL {
+                Button { UIApplication.shared.open(current) } label: { Label("Open in Safari", systemImage: "safari") }
+                Button { Clipboard.copy(current.absoluteString) } label: { Label("Copy link", systemImage: "link") }
+            }
+            Button(role: .destructive) {
+                store.signOut(hub) { model.load(URL(string: hub.homeURL)) }
+            } label: {
+                Label("Sign out of \(hub.name)", systemImage: "rectangle.portrait.and.arrow.right")
+            }
+        } label: {
+            Image(systemName: "xmark")
+                .font(.system(size: 17, weight: .bold))
+                .foregroundStyle(.white)
+                .frame(width: 48, height: 48)
+                .background(Circle().fill(.black.opacity(0.55)))
+                .background(Circle().fill(.ultraThinMaterial))
+                .overlay(Circle().strokeBorder(.white.opacity(0.25), lineWidth: 1))
+                .shadow(color: .black.opacity(0.35), radius: 6, y: 2)
+                .contentShape(Circle())
+        } primaryAction: {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            dismiss()
+        }
+        .accessibilityLabel("Close \(hub.name)")
+        .accessibilityHint("Double-tap to close. Hold for back, reload and more.")
+        .accessibilityIdentifier("browser-close")
+        .highPriorityGesture(
+            DragGesture(minimumDistance: 14, coordinateSpace: .named("browser"))
+                .onChanged { value in dragOffset = value.translation }
+                .onEnded { value in snap(to: value.location) }
+        )
+    }
+
+    /// Drops the button in the corner nearest to where the drag ended.
+    private func snap(to location: CGPoint) {
+        let size = containerSize == .zero ? UIScreen.main.bounds.size : containerSize
+        let top = location.y < size.height / 2
+        let leading = location.x < size.width / 2
+        let newCorner: Corner = top ? (leading ? .topLeading : .topTrailing) : (leading ? .bottomLeading : .bottomTrailing)
+        UIImpactFeedbackGenerator(style: .soft).impactOccurred()
+        withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
+            cornerRaw = newCorner.rawValue
+            dragOffset = .zero
+        }
+    }
+
+    private var tip: some View {
+        Text("Tap ✕ to close · hold it for back, reload and more · drag it to move it")
+            .font(.footnote.weight(.semibold))
+            .multilineTextAlignment(.center)
+            .foregroundStyle(.white)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+            .background(Capsule().fill(.black.opacity(0.75)))
+            .padding(.horizontal, 24)
+            .allowsHitTesting(false)
     }
 }

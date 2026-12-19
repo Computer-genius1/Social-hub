@@ -117,7 +117,7 @@ struct SettingsView: View {
                 .disabled(unlockCode.count != 4)
             }
             if unlockFailed {
-                Text("That passcode isn't right.").font(.footnote).foregroundStyle(.red)
+                Text(wellbeing.parentalLockoutText ?? "That passcode isn't right.").font(.footnote).foregroundStyle(.red)
             }
         }
     }

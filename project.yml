@@ -33,3 +33,28 @@ targets:
         INFOPLIST_KEY_NSCameraUsageDescription: Websites you open in Social Hub can use the camera when you choose to take a photo or video to post.
         INFOPLIST_KEY_NSMicrophoneUsageDescription: Websites you open in Social Hub can use the microphone when you record a video or join a call.
         INFOPLIST_KEY_NSPhotoLibraryUsageDescription: Websites you open in Social Hub can attach photos and videos you pick to your posts.
+  SocialHubUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: SocialHubUITests
+    dependencies:
+      - target: SocialHub
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.computergenius.socialhub.uitests
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  SocialHub:
+    build:
+      targets:
+        SocialHub: all
+        SocialHubUITests: [test]
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - SocialHubUITests
+    archive:
+      config: Release
