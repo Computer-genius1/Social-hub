@@ -1,28 +1,24 @@
 # Social Hub — iOS
 
-Native SwiftUI port of Social Hub, with a multi-platform composer designed to publish one post to several connected social accounts from a single action.
+Native SwiftUI version of the Social Hub Android app: all your social networks in one app, plus **Mega Post** to post the same thing to all of them in one go.
 
-## Project status
-- Native SwiftUI app foundation and navigation.
-- Dashboard, accounts, multi-post composer, activity, and settings screens.
-- Composer supports selecting multiple destinations and a single **Post to selected** action.
-- Publishing is demo-only until the Social Hub backend/platform connectors are configured. It never falsely reports that a real post was sent.
+## Features
+- **Hub grid**: YouTube, TikTok, Instagram, Twitter / X, Facebook, Discord and Reddit tiles by default, each showing **CONNECTED** once you're signed in. Tap a tile to use that network inside Social Hub. Sign-ins are kept on the device, so you stay logged in.
+- **Tile menu** (the ⌄ button or a long press): open, open in Safari, move earlier or later, sign out, remove.
+- **Add Hub**: Threads, LinkedIn, Bluesky, Pinterest, Twitch, Tumblr, Snapchat, or any website.
+- **Mega Post**: type once and pick your hubs. Social Hub then opens each hub's composer in turn. X, Threads, LinkedIn, Bluesky and Reddit get your text filled in; for the others it's copied so you just paste. You tap each site's own Post button, so nothing is posted without you.
+- **Settings**, like the Android app:
+  - Digital Wellbeing: daily app time limit (0 means no limit), with today's usage.
+  - Wellness: hourly stretch break reminders.
+  - Parental Controls: 4-digit parental passcode (stored hashed in the Keychain) and Bedtime Lock with start and end times. Once a passcode is set, these settings, and skipping a time limit or bedtime, need it.
+  - Security & Privacy: Passcode Lock (Face ID, Touch ID or the iPhone passcode) and "Sign out of all hubs".
 
-## Generate and open the Xcode project
-1. Install [Xcode](https://developer.apple.com/xcode/) and [XcodeGen](https://github.com/yonaskolb/XcodeGen).
+## Build
+1. Install [Xcode](https://developer.apple.com/xcode/) and [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`).
 2. From the repository root, run `xcodegen generate`.
-3. Open the generated `SocialHub.xcodeproj` in Xcode.
-4. Select an iPhone simulator or device and build/run.
+3. Open `SocialHub.xcodeproj`, choose your team under Signing & Capabilities, pick an iPhone or simulator, and run.
 
-Minimum target: iOS 16.
+Minimum target: iOS 16. CI (`.github/workflows/ios-build.yml`) builds the app for the simulator on every push to `main`.
 
-## Multi-post publishing design
-- Create one draft, select several destination platforms, tap the publish action once.
-- A backend adapter fans out the draft to each destination and returns per-platform statuses.
-- Store credentials securely (Keychain or server-side token storage); never commit secrets.
-- Use an idempotency key and destination-specific retry logic so retrying failures does not duplicate successful posts.
-
-## Screens
-Dashboard · Accounts · Create · Activity · Settings
-
-This is the initial native implementation. Android screenshots/source and API details are not present in this repository yet, so exact parity and live integrations are future work.
+## How Mega Post works
+Each platform's official posting API needs its own developer app, review process and server-side tokens, and some (Instagram, TikTok) don't allow text-only posts at all. So Mega Post uses the sites you're already signed in to instead: it opens each site's compose page (`x.com/intent/post`, `threads.com/intent/post`, `bsky.app/intent/compose`, LinkedIn's share composer, `reddit.com/submit`), fills in your text where the site supports it, and copies it to the clipboard for the rest.

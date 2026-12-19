@@ -1,71 +1,308 @@
 import SwiftUI
 
 struct SettingsView: View {
-    @AppStorage("socialhub.appearance") private var appearance = "system"
+    @EnvironmentObject private var wellbeing: WellbeingManager
+    @EnvironmentObject private var store: HubStore
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var limitText = ""
+    @State private var breakReminders = true
+    @State private var bedtimeLock = false
+    @State private var bedtimeStart = Date()
+    @State private var bedtimeEnd = Date()
+    @State private var passcodeLock = false
+    @State private var newPasscode = ""
+    @State private var parentUnlocked = false
+    @State private var unlockCode = ""
+    @State private var unlockFailed = false
+    @State private var errorMessage: String?
+    @State private var confirmSignOutAll = false
+    @State private var confirmRemovePasscode = false
+    @State private var loaded = false
+    @FocusState private var limitFocused: Bool
+
+    /// Wellbeing and parental settings can only be changed with the parental passcode.
+    private var protectedLocked: Bool { wellbeing.hasParentalPasscode && !parentUnlocked }
+
     var body: some View {
-        NavigationStack {
-            List {
-                Section("Appearance") {
-                    Picker("Theme", selection: $appearance) {
-                        Text("System").tag("system")
-                        Text("Light").tag("light")
-                        Text("Dark").tag("dark")
+        VStack(spacing: 0) {
+            HStack(spacing: 28) {
+                Button { dismiss() } label: {
+                    Image(systemName: "xmark").font(.system(size: 24, weight: .regular))
+                }
+                .accessibilityLabel("Close")
+                Text("Settings").font(.system(size: 32, weight: .regular))
+                Spacer()
+            }
+            .foregroundStyle(.white)
+            .padding(.horizontal, 22)
+            .padding(.vertical, 16)
+
+            ScrollView {
+                VStack(spacing: 20) {
+                    if protectedLocked { parentGate }
+                    digitalWellbeing
+                    wellness
+                    parentalControls
+                    security
+                    about
+                }
+                .padding(.horizontal, 20)
+                .padding(.vertical, 12)
+            }
+            .scrollDismissesKeyboard(.interactively)
+
+            Button("Save Settings", action: save)
+                .buttonStyle(PrimaryCapsuleButtonStyle())
+                .padding(.horizontal, 20)
+                .padding(.vertical, 12)
+        }
+        .background(Color.hubBackground.ignoresSafeArea())
+        .tint(Color.hubAccent)
+        .onAppear(perform: load)
+        .alert("Can't save", isPresented: Binding(get: { errorMessage != nil },
+                                                  set: { if !$0 { errorMessage = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(errorMessage ?? "")
+        }
+        .confirmationDialog("Sign out of every hub?", isPresented: $confirmSignOutAll, titleVisibility: .visible) {
+            Button("Sign Out of All Hubs", role: .destructive) { store.clearAllWebsiteData() }
+        } message: {
+            Text("This deletes all cookies and website data stored by Social Hub on this iPhone.")
+        }
+        .confirmationDialog("Remove the parental passcode?", isPresented: $confirmRemovePasscode, titleVisibility: .visible) {
+            Button("Remove Passcode", role: .destructive) {
+                wellbeing.setParentalPasscode(nil)
+                parentUnlocked = false
+            }
+        } message: {
+            Text("Time limits and bedtime lock can then be skipped without a passcode.")
+        }
+    }
+
+    // MARK: Cards
+
+    private var parentGate: some View {
+        HubCard("Protected by a parent") {
+            Text("Enter the parental passcode to change Digital Wellbeing and Parental Controls.")
+                .font(.subheadline)
+                .foregroundStyle(.white.opacity(0.7))
+            HStack(spacing: 12) {
+                SecureField("Passcode", text: $unlockCode)
+                    .keyboardType(.numberPad)
+                    .textContentType(.oneTimeCode)
+                    .padding(14)
+                    .background(RoundedRectangle(cornerRadius: 12).fill(Color.hubField))
+                    .onChange(of: unlockCode) { newValue in
+                        let digits = String(newValue.filter(\.isNumber).prefix(4))
+                        if digits != newValue { unlockCode = digits }
+                        unlockFailed = false
                     }
+                Button("Unlock") {
+                    if wellbeing.verifyParentalPasscode(unlockCode) {
+                        parentUnlocked = true
+                    } else {
+                        unlockFailed = true
+                    }
+                    unlockCode = ""
                 }
-                Section("Social Hub") {
-                    NavigationLink { PrivacyInfoView() } label: { Label("Privacy & security", systemImage: "hand.raised") }
-                    NavigationLink { HelpInfoView() } label: { Label("Help & support", systemImage: "questionmark.circle") }
-                    NavigationLink { AboutInfoView() } label: { Label("About Social Hub", systemImage: "info.circle") }
+                .buttonStyle(.borderedProminent)
+                .disabled(unlockCode.count != 4)
+            }
+            if unlockFailed {
+                Text("That passcode isn't right.").font(.footnote).foregroundStyle(.red)
+            }
+        }
+    }
+
+    private var digitalWellbeing: some View {
+        HubCard("Digital Wellbeing") {
+            VStack(alignment: .leading, spacing: 8) {
+                OutlinedField(label: "App Time Limit (mins)", focused: limitFocused) {
+                    TextField("0", text: $limitText)
+                        .keyboardType(.numberPad)
+                        .focused($limitFocused)
+                        .onChange(of: limitText) { newValue in
+                            let digits = String(newValue.filter(\.isNumber).prefix(4))
+                            if digits != newValue { limitText = digits }
+                        }
                 }
-                Section("Notifications") {
-                    Label("Push notifications", systemImage: "bell")
-                    Text("Notification delivery will be available after the backend is connected.")
-                        .font(.caption).foregroundStyle(.secondary)
+                Text("Minutes (0 for no limit)")
+                    .font(.subheadline)
+                    .foregroundStyle(.white.opacity(0.65))
+                    .padding(.leading, 16)
+            }
+            usageSummary
+        }
+        .disabled(protectedLocked)
+        .opacity(protectedLocked ? 0.5 : 1)
+    }
+
+    private var usageSummary: some View {
+        HStack {
+            Label("Used today", systemImage: "chart.bar.fill")
+            Spacer()
+            if let remaining = wellbeing.remainingMinutes {
+                Text("\(wellbeing.usageMinutes) min · \(remaining) left")
+            } else {
+                Text("\(wellbeing.usageMinutes) min")
+            }
+        }
+        .font(.subheadline)
+        .foregroundStyle(.white.opacity(0.8))
+    }
+
+    private var wellness: some View {
+        HubCard("Wellness") {
+            Toggle(isOn: $breakReminders) {
+                Text("Break Reminders").font(.body).foregroundStyle(.white)
+            }
+            Text("Remind me to stretch every hour")
+                .font(.subheadline)
+                .foregroundStyle(.white.opacity(0.65))
+        }
+        .disabled(protectedLocked)
+        .opacity(protectedLocked ? 0.5 : 1)
+    }
+
+    private var parentalControls: some View {
+        HubCard("Parental Controls") {
+            SecureField(wellbeing.hasParentalPasscode ? "Change Parental Passcode (4 digits)" : "Set Parental Passcode (4 digits)",
+                        text: $newPasscode)
+                .keyboardType(.numberPad)
+                .textContentType(.oneTimeCode)
+                .font(.title3)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 20)
+                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.white.opacity(0.45), lineWidth: 1))
+                .onChange(of: newPasscode) { newValue in
+                    let digits = String(newValue.filter(\.isNumber).prefix(4))
+                    if digits != newValue { newPasscode = digits }
                 }
-                Section {
-                    Text("Social Hub iOS · Beta development").foregroundStyle(.secondary)
-                }
-            }.navigationTitle("Settings")
-        }.preferredColorScheme(appearance == "system" ? nil : (appearance == "dark" ? .dark : .light))
+            if wellbeing.hasParentalPasscode && !protectedLocked {
+                Button("Remove parental passcode", role: .destructive) { confirmRemovePasscode = true }
+                    .font(.subheadline)
+            }
+            Toggle(isOn: $bedtimeLock) {
+                Text("Bedtime Lock").foregroundStyle(.white)
+            }
+            if bedtimeLock {
+                DatePicker("Locks at", selection: $bedtimeStart, displayedComponents: .hourAndMinute)
+                    .foregroundStyle(.white)
+                DatePicker("Unlocks at", selection: $bedtimeEnd, displayedComponents: .hourAndMinute)
+                    .foregroundStyle(.white)
+            }
+        }
+        .disabled(protectedLocked)
+        .opacity(protectedLocked ? 0.5 : 1)
+    }
+
+    private var security: some View {
+        HubCard("Security & Privacy") {
+            Toggle(isOn: $passcodeLock) {
+                Text("Passcode Lock").foregroundStyle(.white)
+            }
+            Text("Require Face ID, Touch ID or your iPhone passcode to open Social Hub")
+                .font(.subheadline)
+                .foregroundStyle(.white.opacity(0.65))
+            Divider().overlay(Color.white.opacity(0.1))
+            Button(role: .destructive) { confirmSignOutAll = true } label: {
+                Label("Sign out of all hubs", systemImage: "rectangle.portrait.and.arrow.right")
+            }
+        }
+    }
+
+    private var about: some View {
+        HubCard("About") {
+            Text("Social Hub keeps your sign-ins on this iPhone only. Your hubs open in a built-in browser, and Mega Post never posts anything until you tap the site's own Post button.")
+                .font(.subheadline)
+                .foregroundStyle(.white.opacity(0.7))
+            Text("Version \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0")")
+                .font(.caption)
+                .foregroundStyle(.white.opacity(0.45))
+        }
+    }
+
+    // MARK: Load / save
+
+    private func load() {
+        guard !loaded else { return }
+        loaded = true
+        limitText = String(wellbeing.timeLimitMinutes)
+        breakReminders = wellbeing.breakReminders
+        bedtimeLock = wellbeing.bedtimeLock
+        bedtimeStart = Self.date(fromMinutes: wellbeing.bedtimeStart)
+        bedtimeEnd = Self.date(fromMinutes: wellbeing.bedtimeEnd)
+        passcodeLock = wellbeing.passcodeLockEnabled
+    }
+
+    private func save() {
+        let limit = Int(limitText) ?? 0
+        guard limit <= 24 * 60 else {
+            errorMessage = "The time limit can be at most 1440 minutes (24 hours)."
+            return
+        }
+        if !newPasscode.isEmpty && newPasscode.count != 4 {
+            errorMessage = "The parental passcode must be exactly 4 digits."
+            return
+        }
+        if passcodeLock && !wellbeing.passcodeLockEnabled && !wellbeing.deviceAuthAvailable {
+            errorMessage = "To use Passcode Lock, first turn on Face ID, Touch ID or a passcode in the iPhone Settings app."
+            return
+        }
+        if !protectedLocked && newPasscode.count == 4 {
+            wellbeing.setParentalPasscode(newPasscode)
+        }
+        wellbeing.apply(timeLimitMinutes: protectedLocked ? wellbeing.timeLimitMinutes : limit,
+                        breakReminders: protectedLocked ? wellbeing.breakReminders : breakReminders,
+                        bedtimeLock: protectedLocked ? wellbeing.bedtimeLock : bedtimeLock,
+                        bedtimeStart: protectedLocked ? wellbeing.bedtimeStart : Self.minutes(from: bedtimeStart),
+                        bedtimeEnd: protectedLocked ? wellbeing.bedtimeEnd : Self.minutes(from: bedtimeEnd),
+                        passcodeLock: passcodeLock)
+        dismiss()
+    }
+
+    private static func date(fromMinutes minutes: Int) -> Date {
+        Calendar.current.date(bySettingHour: minutes / 60, minute: minutes % 60, second: 0, of: Date()) ?? Date()
+    }
+
+    private static func minutes(from date: Date) -> Int {
+        let parts = Calendar.current.dateComponents([.hour, .minute], from: date)
+        return (parts.hour ?? 0) * 60 + (parts.minute ?? 0)
     }
 }
 
-struct PrivacyInfoView: View {
-    var body: some View {
-        List {
-            Section("Privacy-first development") {
-                Label("Draft text is saved locally on this device.", systemImage: "lock")
-                Label("Selected publishing targets are stored locally.", systemImage: "checkmark.shield")
-                Label("This preview does not send posts or sign in to social networks.", systemImage: "wifi.slash")
-            }
-            Section("Before beta") {
-                Text("A full privacy review, secure token storage, and backend data-handling disclosure are required before real accounts or publishing are enabled.")
-            }
-        }.navigationTitle("Privacy & security")
-    }
-}
+/// Material-style outlined text field with the label sitting on the border.
+struct OutlinedField<Field: View>: View {
+    let label: String
+    let focused: Bool
+    @ViewBuilder var field: Field
 
-struct HelpInfoView: View {
-    var body: some View {
-        List {
-            Section("Getting started") {
-                Text("Use Create to draft a message, choose destinations, and preview the multi-post flow. Publishing is currently a non-sending demo.")
-                Text("Accounts displays available destinations. Account linking is not active in this build.")
-            }
-            Section("Beta status") {
-                Text("This build is under active development. Feedback and issue reporting will be added when a beta distribution channel is ready.")
-            }
-        }.navigationTitle("Help & support")
+    init(label: String, focused: Bool, @ViewBuilder field: () -> Field) {
+        self.label = label
+        self.focused = focused
+        self.field = field()
     }
-}
 
-struct AboutInfoView: View {
     var body: some View {
-        VStack(spacing: 14) {
-            Image(systemName: "square.stack.3d.up.fill").font(.system(size: 54)).foregroundStyle(.indigo)
-            Text("Social Hub").font(.largeTitle.bold())
-            Text("Native iOS development preview").foregroundStyle(.secondary)
-            Text("Compose once and prepare to share across your connected social platforms.").multilineTextAlignment(.center)
-        }.padding().navigationTitle("About")
+        field
+            .font(.title3)
+            .foregroundStyle(.white)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 22)
+            .overlay(
+                RoundedRectangle(cornerRadius: 6)
+                    .strokeBorder(focused ? Color.hubAccent : Color.white.opacity(0.45), lineWidth: focused ? 2.5 : 1)
+            )
+            .overlay(alignment: .topLeading) {
+                Text(label)
+                    .font(.subheadline)
+                    .foregroundStyle(focused ? Color.hubAccent : Color.white.opacity(0.7))
+                    .padding(.horizontal, 6)
+                    .background(Color.hubCard)
+                    .offset(x: 12, y: -10)
+            }
+            .padding(.top, 8)
     }
 }
