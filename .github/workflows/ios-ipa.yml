@@ -1,0 +1,186 @@
+name: iOS IPA
+
+# Builds an installable .ipa for testing on an iPhone.
+#
+# Always: an UNSIGNED ipa (SocialHub-unsigned.ipa). Install it with a sideloading
+# tool that signs it with your Apple ID, such as Sideloadly or AltStore.
+#
+# Optionally: a SIGNED ipa, when these repository secrets exist
+# (Settings → Secrets and variables → Actions):
+#   BUILD_CERTIFICATE_BASE64       base64 of your Apple Development/Distribution .p12
+#   P12_PASSWORD                   the .p12 password
+#   BUILD_PROVISION_PROFILE_BASE64 base64 of a .mobileprovision for com.computergenius.socialhub
+#                                  (with your iPhone's UDID for development/ad-hoc)
+#   EXPORT_METHOD (optional)       development (default), ad-hoc or app-store
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ios-ipa-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ipa:
+    runs-on: macos-15
+    timeout-minutes: 45
+    env:
+      HAS_SIGNING: ${{ secrets.BUILD_CERTIFICATE_BASE64 != '' && secrets.BUILD_PROVISION_PROFILE_BASE64 != '' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Set build number
+        run: echo "BUILD_NUMBER=${{ github.run_number }}" >> "$GITHUB_ENV"
+
+      # ---------- Unsigned IPA (always) ----------
+      - name: Build for iPhone (unsigned)
+        run: |
+          set -o pipefail
+          mkdir -p build
+          xcodebuild \
+            -project SocialHub.xcodeproj \
+            -scheme SocialHub \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build/Unsigned \
+            CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build | tee build/unsigned.log | grep -E "error:|warning:|BUILD" || true
+          test -d build/Unsigned/Build/Products/Release-iphoneos/SocialHub.app
+
+      - name: Package unsigned IPA
+        run: |
+          mkdir -p dist/unsigned/Payload
+          cp -R build/Unsigned/Build/Products/Release-iphoneos/SocialHub.app dist/unsigned/Payload/
+          cd dist/unsigned
+          zip -qry ../SocialHub-unsigned.ipa Payload
+          cd ..
+          ls -lh SocialHub-unsigned.ipa
+
+      - name: Upload unsigned IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: SocialHub-unsigned-ipa-${{ github.run_number }}
+          path: dist/SocialHub-unsigned.ipa
+          retention-days: 30
+
+      # ---------- Signed IPA (only with signing secrets) ----------
+      - name: Install certificate and provisioning profile
+        if: env.HAS_SIGNING == 'true'
+        env:
+          BUILD_CERTIFICATE_BASE64: ${{ secrets.BUILD_CERTIFICATE_BASE64 }}
+          P12_PASSWORD: ${{ secrets.P12_PASSWORD }}
+          BUILD_PROVISION_PROFILE_BASE64: ${{ secrets.BUILD_PROVISION_PROFILE_BASE64 }}
+        run: |
+          KEYCHAIN="$RUNNER_TEMP/signing.keychain-db"
+          KEYCHAIN_PASSWORD="$(uuidgen)"
+          echo -n "$BUILD_CERTIFICATE_BASE64" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          echo -n "$BUILD_PROVISION_PROFILE_BASE64" | base64 --decode > "$RUNNER_TEMP/profile.mobileprovision"
+
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security import "$RUNNER_TEMP/cert.p12" -P "$P12_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN"
+          security set-key-partition-list -S apple-tool:,apple: -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" > /dev/null
+          security list-keychain -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
+
+          security cms -D -i "$RUNNER_TEMP/profile.mobileprovision" > "$RUNNER_TEMP/profile.plist"
+          PROFILE_UUID=$(/usr/libexec/PlistBuddy -c "Print UUID" "$RUNNER_TEMP/profile.plist")
+          PROFILE_NAME=$(/usr/libexec/PlistBuddy -c "Print Name" "$RUNNER_TEMP/profile.plist")
+          TEAM_ID=$(/usr/libexec/PlistBuddy -c "Print TeamIdentifier:0" "$RUNNER_TEMP/profile.plist")
+          mkdir -p "$HOME/Library/MobileDevice/Provisioning Profiles"
+          cp "$RUNNER_TEMP/profile.mobileprovision" "$HOME/Library/MobileDevice/Provisioning Profiles/$PROFILE_UUID.mobileprovision"
+
+          echo "PROFILE_NAME=$PROFILE_NAME" >> "$GITHUB_ENV"
+          echo "TEAM_ID=$TEAM_ID" >> "$GITHUB_ENV"
+          echo "KEYCHAIN=$KEYCHAIN" >> "$GITHUB_ENV"
+
+      - name: Archive and export signed IPA
+        if: env.HAS_SIGNING == 'true'
+        env:
+          EXPORT_METHOD: ${{ secrets.EXPORT_METHOD }}
+        run: |
+          set -o pipefail
+          METHOD="${EXPORT_METHOD:-development}"
+          case "$METHOD" in
+            development|ad-hoc) IDENTITY="Apple Development" ;;
+            *) IDENTITY="Apple Distribution" ;;
+          esac
+          [ "$METHOD" = "ad-hoc" ] && IDENTITY="Apple Distribution"
+          [ "$METHOD" = "ad-hoc" ] && METHOD="release-testing"
+          [ "$METHOD" = "development" ] && METHOD="debugging"
+
+          xcodebuild \
+            -project SocialHub.xcodeproj \
+            -scheme SocialHub \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath build/SocialHub.xcarchive \
+            CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
+            CODE_SIGN_STYLE=Manual \
+            DEVELOPMENT_TEAM="$TEAM_ID" \
+            CODE_SIGN_IDENTITY="$IDENTITY" \
+            PROVISIONING_PROFILE_SPECIFIER="$PROFILE_NAME" \
+            OTHER_CODE_SIGN_FLAGS="--keychain $KEYCHAIN" \
+            archive | grep -E "error:|ARCHIVE" || true
+          test -d build/SocialHub.xcarchive
+
+          cat > build/ExportOptions.plist <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key><string>$METHOD</string>
+            <key>teamID</key><string>$TEAM_ID</string>
+            <key>signingStyle</key><string>manual</string>
+            <key>signingCertificate</key><string>$IDENTITY</string>
+            <key>provisioningProfiles</key>
+            <dict><key>com.computergenius.socialhub</key><string>$PROFILE_NAME</string></dict>
+            <key>compileBitcode</key><false/>
+          </dict>
+          </plist>
+          PLIST
+
+          xcodebuild -exportArchive \
+            -archivePath build/SocialHub.xcarchive \
+            -exportOptionsPlist build/ExportOptions.plist \
+            -exportPath dist/signed
+          mv dist/signed/*.ipa dist/SocialHub-signed.ipa
+          ls -lh dist/SocialHub-signed.ipa
+
+      - name: Upload signed IPA
+        if: env.HAS_SIGNING == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: SocialHub-signed-ipa-${{ github.run_number }}
+          path: dist/SocialHub-signed.ipa
+          retention-days: 30
+
+      - name: Clean up keychain
+        if: always() && env.HAS_SIGNING == 'true'
+        run: security delete-keychain "$KEYCHAIN" || true
+
+      - name: Summary
+        if: success()
+        run: |
+          {
+            echo "## Social Hub IPA (build $BUILD_NUMBER)"
+            echo ""
+            echo "- **SocialHub-unsigned.ipa**: install with Sideloadly or AltStore (signs with your Apple ID)."
+            if [ "$HAS_SIGNING" = "true" ]; then
+              echo "- **SocialHub-signed.ipa**: signed with your certificate; installs on devices in the provisioning profile."
+            else
+              echo "- No signed IPA: add the signing secrets listed at the top of ios-ipa.yml to get one."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
