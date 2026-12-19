@@ -74,7 +74,7 @@ final class WellbeingManager: ObservableObject {
         passcodeLockEnabled = d.bool(forKey: Key.passcodeLock)
         hasParentalPasscode = Keychain.read(Key.parentalKeychain) != nil
         usageSeconds = d.integer(forKey: Key.usage)
-        usageMinutes = usageSeconds / 60
+        _usageMinutes = Published(initialValue: d.integer(forKey: Key.usage) / 60)
         usageDay = d.string(forKey: Key.usageDay) ?? Self.todayString()
         bonusSeconds = d.integer(forKey: Key.bonus)
         limitOverrideDay = d.string(forKey: Key.overrideDay) ?? ""
