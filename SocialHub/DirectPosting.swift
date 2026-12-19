@@ -3,7 +3,7 @@ import UIKit
 
 /// Networks Social Hub can post to directly, in the background, with one tap.
 enum DirectService: String, CaseIterable, Identifiable, Codable {
-    case bluesky, mastodon, discord
+    case bluesky, mastodon, discord, x, youtube
 
     var id: String { rawValue }
 
@@ -15,7 +15,45 @@ enum DirectService: String, CaseIterable, Identifiable, Codable {
         case .bluesky: return "Bluesky"
         case .mastodon: return "Mastodon"
         case .discord: return "Discord"
+        case .x: return "X"
+        case .youtube: return "YouTube"
         }
+    }
+
+    /// X and YouTube need the person's own developer app (see the setup screens).
+    var needsDeveloperApp: Bool { self == .x || self == .youtube }
+}
+
+/// An OAuth access token that can be refreshed without signing in again.
+struct OAuthToken: Codable, Equatable {
+    var accessToken: String
+    var refreshToken: String?
+    var expiresAt: Date
+
+    var isExpiring: Bool { expiresAt < Date().addingTimeInterval(120) }
+
+    /// Reads a standard OAuth token response.
+    static func from(_ json: [String: Any]?, keepingRefreshToken previous: String? = nil) -> OAuthToken? {
+        guard let json, let access = json["access_token"] as? String else { return nil }
+        let lifetime = (json["expires_in"] as? Double) ?? Double(json["expires_in"] as? Int ?? 3600)
+        return OAuthToken(accessToken: access,
+                          refreshToken: (json["refresh_token"] as? String) ?? previous,
+                          expiresAt: Date().addingTimeInterval(lifetime))
+    }
+
+    func refreshed(tokenURL: URL, clientID: String, serviceName: String) async throws -> OAuthToken {
+        guard let refreshToken else {
+            throw PostError.invalidSetup("\(serviceName) signed you out. Connect it again in Settings → One-tap posting.")
+        }
+        let response = try await HTTP.send(HTTP.formRequest(tokenURL, fields: [
+            "grant_type": "refresh_token",
+            "refresh_token": refreshToken,
+            "client_id": clientID,
+        ]))
+        guard response.ok, let token = OAuthToken.from(response.json, keepingRefreshToken: refreshToken) else {
+            throw PostError.invalidSetup("\(serviceName) signed you out. Connect it again in Settings → One-tap posting.")
+        }
+        return token
     }
 }
 
@@ -37,10 +75,26 @@ struct DiscordCredentials: Codable, Equatable {
     var guildID: String?
 }
 
+struct XCredentials: Codable, Equatable {
+    var clientID: String
+    var token: OAuthToken
+    var username: String
+}
+
+struct YouTubeCredentials: Codable, Equatable {
+    var clientID: String
+    var token: OAuthToken
+    var channelTitle: String
+    /// public, unlisted or private
+    var privacy: String
+}
+
 struct DirectAccountsData: Codable, Equatable {
     var bluesky: BlueskyCredentials?
     var mastodon: MastodonCredentials?
     var discord: DiscordCredentials?
+    var x: XCredentials?
+    var youtube: YouTubeCredentials?
 }
 
 /// One-tap posting accounts. Stored in the Keychain because they include passwords
@@ -64,6 +118,8 @@ final class DirectAccounts: ObservableObject {
         case .bluesky: return data.bluesky != nil
         case .mastodon: return data.mastodon != nil
         case .discord: return data.discord != nil
+        case .x: return data.x != nil
+        case .youtube: return data.youtube != nil
         }
     }
 
@@ -78,18 +134,30 @@ final class DirectAccounts: ObservableObject {
         case .bluesky: return data.bluesky.map { "@\($0.identifier)" }
         case .mastodon: return data.mastodon.map { "@\($0.username)@\($0.instance)" }
         case .discord: return data.discord.map { $0.channelLabel }
+        case .x: return data.x.map { "@\($0.username)" }
+        case .youtube: return data.youtube.map { $0.channelTitle }
         }
     }
 
     func setBluesky(_ value: BlueskyCredentials?) { data.bluesky = value; save() }
     func setMastodon(_ value: MastodonCredentials?) { data.mastodon = value; save() }
     func setDiscord(_ value: DiscordCredentials?) { data.discord = value; save() }
+    func setX(_ value: XCredentials?) { data.x = value; save() }
+    func setYouTube(_ value: YouTubeCredentials?) { data.youtube = value; save() }
+
+    func setYouTubePrivacy(_ privacy: String) {
+        guard data.youtube != nil else { return }
+        data.youtube?.privacy = privacy
+        save()
+    }
 
     func disconnect(_ service: DirectService) {
         switch service {
         case .bluesky: data.bluesky = nil
         case .mastodon: data.mastodon = nil
         case .discord: data.discord = nil
+        case .x: data.x = nil
+        case .youtube: data.youtube = nil
         }
         save()
     }
@@ -105,6 +173,22 @@ final class DirectAccounts: ObservableObject {
         case .discord:
             guard let creds = data.discord else { throw PostError.notConnected }
             return try await DiscordWebhookClient(webhookURL: creds.webhookURL, guildID: creds.guildID).post(text: text, media: media)
+        case .x:
+            guard var creds = data.x else { throw PostError.notConnected }
+            if creds.token.isExpiring {
+                creds.token = try await creds.token.refreshed(tokenURL: XClient.tokenURL, clientID: creds.clientID, serviceName: "X")
+                data.x = creds
+                save()
+            }
+            return try await XClient(accessToken: creds.token.accessToken).post(text: text, media: media)
+        case .youtube:
+            guard var creds = data.youtube else { throw PostError.notConnected }
+            if creds.token.isExpiring {
+                creds.token = try await creds.token.refreshed(tokenURL: YouTubeClient.tokenURL, clientID: creds.clientID, serviceName: "YouTube")
+                data.youtube = creds
+                save()
+            }
+            return try await YouTubeClient(accessToken: creds.token.accessToken, privacy: creds.privacy).post(text: text, media: media)
         }
     }
 
@@ -142,7 +226,7 @@ enum HTTP {
     static let session: URLSession = {
         let config = URLSessionConfiguration.default
         config.timeoutIntervalForRequest = 60
-        config.timeoutIntervalForResource = 600
+        config.timeoutIntervalForResource = 3600
         config.httpCookieStorage = nil
         return URLSession(configuration: config)
     }()
@@ -157,7 +241,14 @@ enum HTTP {
         /// Best human-readable error message from a JSON error body.
         var errorMessage: String {
             if let json {
-                for key in ["message", "error_description", "error"] {
+                if let nested = json["error"] as? [String: Any], let message = nested["message"] as? String {
+                    return message
+                }
+                if let errors = json["errors"] as? [[String: Any]], let first = errors.first,
+                   let message = (first["message"] as? String) ?? (first["detail"] as? String) {
+                    return message
+                }
+                for key in ["detail", "message", "error_description", "error", "title"] {
                     if let value = json[key] as? String, !value.isEmpty { return value }
                 }
             }
@@ -210,20 +301,24 @@ enum HTTP {
 /// streamed from disk instead of being held in memory.
 struct MultipartBody {
     let boundary = "SocialHub-\(UUID().uuidString)"
-    private var parts: [(header: String, field: String?, file: URL?)] = []
+    private var parts: [(header: String, field: String?, file: URL?, data: Data?)] = []
 
     var contentType: String { "multipart/form-data; boundary=\(boundary)" }
 
     mutating func add(name: String, value: String) {
-        parts.append(("Content-Disposition: form-data; name=\"\(name)\"\r\n\r\n", value, nil))
+        parts.append(("Content-Disposition: form-data; name=\"\(name)\"\r\n\r\n", value, nil, nil))
     }
 
     mutating func add(name: String, value: String, contentType: String) {
-        parts.append(("Content-Disposition: form-data; name=\"\(name)\"\r\nContent-Type: \(contentType)\r\n\r\n", value, nil))
+        parts.append(("Content-Disposition: form-data; name=\"\(name)\"\r\nContent-Type: \(contentType)\r\n\r\n", value, nil, nil))
     }
 
     mutating func addFile(name: String, media: MediaItem) {
-        parts.append(("Content-Disposition: form-data; name=\"\(name)\"; filename=\"\(media.fileName)\"\r\nContent-Type: \(media.mimeType)\r\n\r\n", nil, media.fileURL))
+        parts.append(("Content-Disposition: form-data; name=\"\(name)\"; filename=\"\(media.fileName)\"\r\nContent-Type: \(media.mimeType)\r\n\r\n", nil, media.fileURL, nil))
+    }
+
+    mutating func addData(name: String, fileName: String, contentType: String, data: Data) {
+        parts.append(("Content-Disposition: form-data; name=\"\(name)\"; filename=\"\(fileName)\"\r\nContent-Type: \(contentType)\r\n\r\n", nil, nil, data))
     }
 
     /// Writes the body to a file and returns its URL. The caller deletes it.
@@ -235,6 +330,7 @@ struct MultipartBody {
         for part in parts {
             try handle.write(contentsOf: Data("--\(boundary)\r\n\(part.header)".utf8))
             if let field = part.field { try handle.write(contentsOf: Data(field.utf8)) }
+            if let data = part.data { try handle.write(contentsOf: data) }
             if let file = part.file {
                 let input = try FileHandle(forReadingFrom: file)
                 defer { try? input.close() }
@@ -584,5 +680,230 @@ struct DiscordWebhookClient {
             return URL(string: "https://discord.com/channels/\(guildID)/\(channel)/\(id)")
         }
         return nil
+    }
+}
+
+// MARK: - X
+
+/// Posts through the X API v2 with the person's own developer app (OAuth 2.0 + PKCE).
+struct XClient {
+    static let authorizeURL = URL(string: "https://x.com/i/oauth2/authorize")!
+    static let tokenURL = URL(string: "https://api.x.com/2/oauth2/token")!
+    static let redirectURI = "socialhub://x-auth"
+    static let scopes = "tweet.read tweet.write users.read media.write offline.access"
+    private static let api = URL(string: "https://api.x.com/2/")!
+    private static let chunkSize = 2 * 1024 * 1024
+
+    let accessToken: String
+
+    /// The signed-in username, used to show who's connected.
+    func username() async throws -> String {
+        let response = try await HTTP.send(try HTTP.jsonRequest(Self.api.appendingPathComponent("users/me"),
+                                                                method: "GET", body: nil, bearer: accessToken))
+        guard response.ok, let data = response.json?["data"] as? [String: Any], let name = data["username"] as? String else {
+            throw PostError.invalidSetup("X signed you in but didn't share your profile: \(response.errorMessage)")
+        }
+        return name
+    }
+
+    func post(text: String, media: [MediaItem]) async throws -> URL? {
+        var mediaIDs: [String] = []
+        if let video = media.first(where: { $0.kind == .video }) {
+            if let duration = video.duration, duration > 140 {
+                throw PostError.fileTooLarge("X videos can be up to 2 minutes 20 seconds unless you have Premium.")
+            }
+            mediaIDs.append(try await uploadVideo(video))
+        } else {
+            for item in media.prefix(4) {
+                mediaIDs.append(try await uploadImage(item))
+            }
+        }
+
+        var body: [String: Any] = [:]
+        if !text.isEmpty { body["text"] = text }
+        if !mediaIDs.isEmpty { body["media"] = ["media_ids": mediaIDs] }
+        let response = try await HTTP.send(try HTTP.jsonRequest(Self.api.appendingPathComponent("tweets"),
+                                                                body: body, bearer: accessToken))
+        guard response.ok, let data = response.json?["data"] as? [String: Any], let id = data["id"] as? String else {
+            throw failure(response, action: "post")
+        }
+        return URL(string: "https://x.com/i/web/status/\(id)")
+    }
+
+    private func failure(_ response: HTTP.Response, action: String) -> PostError {
+        switch response.status {
+        case 401:
+            return .invalidSetup("X signed you out. Connect it again in Settings → One-tap posting.")
+        case 402, 403:
+            return .rejected("X didn't let your developer app \(action) (\(response.errorMessage)). Check that the app has Read and write permission and that your X developer plan includes posting.")
+        case 429:
+            return .rejected("X's posting limit for your developer app has been reached. Try again later.")
+        default:
+            return .rejected("X couldn't \(action): \(response.errorMessage)")
+        }
+    }
+
+    private func uploadImage(_ item: MediaItem) async throws -> String {
+        guard let image = UIImage(contentsOfFile: item.fileURL.path),
+              let jpeg = image.jpegData(maxBytes: 5_000_000) else {
+            throw PostError.fileTooLarge("A photo couldn't be made small enough for X (5 MB limit).")
+        }
+        var offset = 0
+        return try await upload(totalBytes: jpeg.count, mediaType: "image/jpeg", category: "tweet_image", fileName: "photo.jpg") {
+            guard offset < jpeg.count else { return nil }
+            let end = min(offset + Self.chunkSize, jpeg.count)
+            defer { offset = end }
+            return jpeg.subdata(in: offset..<end)
+        }
+    }
+
+    private func uploadVideo(_ item: MediaItem) async throws -> String {
+        guard item.byteCount <= 512 * 1024 * 1024 else {
+            throw PostError.fileTooLarge("X videos can be up to 512 MB. This one is \(item.sizeText).")
+        }
+        let handle = try FileHandle(forReadingFrom: item.fileURL)
+        defer { try? handle.close() }
+        return try await upload(totalBytes: item.byteCount, mediaType: item.mimeType, category: "tweet_video", fileName: item.fileName) {
+            let chunk = try handle.read(upToCount: Self.chunkSize)
+            return (chunk?.isEmpty ?? true) ? nil : chunk
+        }
+    }
+
+    /// Chunked upload: initialize, append each piece, finalize, then wait for processing.
+    private func upload(totalBytes: Int, mediaType: String, category: String, fileName: String,
+                        nextChunk: () throws -> Data?) async throws -> String {
+        let initResponse = try await HTTP.send(try HTTP.jsonRequest(
+            Self.api.appendingPathComponent("media/upload/initialize"),
+            body: ["media_type": mediaType, "total_bytes": totalBytes, "media_category": category],
+            bearer: accessToken))
+        guard initResponse.ok, let initData = initResponse.json?["data"] as? [String: Any],
+              let mediaID = (initData["id"] as? String) ?? (initData["media_id_string"] as? String) else {
+            throw failure(initResponse, action: "start the upload")
+        }
+
+        var segment = 0
+        while let chunk = try nextChunk() {
+            var body = MultipartBody()
+            body.add(name: "segment_index", value: String(segment))
+            body.addData(name: "media", fileName: fileName, contentType: "application/octet-stream", data: chunk)
+            let response = try await body.send(to: Self.api.appendingPathComponent("media/upload/\(mediaID)/append"),
+                                               headers: ["Authorization": "Bearer \(accessToken)"])
+            guard response.ok else { throw failure(response, action: "upload the file") }
+            segment += 1
+        }
+
+        let finalize = try await HTTP.send(try HTTP.jsonRequest(
+            Self.api.appendingPathComponent("media/upload/\(mediaID)/finalize"), body: nil, bearer: accessToken))
+        guard finalize.ok else { throw failure(finalize, action: "finish the upload") }
+        var processing = (finalize.json?["data"] as? [String: Any])?["processing_info"] as? [String: Any]
+
+        // Videos are processed by X before they can be posted.
+        for _ in 0..<120 {
+            guard let info = processing else { return mediaID }
+            switch info["state"] as? String {
+            case "succeeded", nil:
+                return mediaID
+            case "failed":
+                let message = (info["error"] as? [String: Any])?["message"] as? String
+                throw PostError.processingFailed(message ?? "X couldn't process this video.")
+            default:
+                let wait = max(1, min(10, (info["check_after_secs"] as? Int) ?? 2))
+                try await Task.sleep(nanoseconds: UInt64(wait) * 1_000_000_000)
+                var status = URLComponents(url: Self.api.appendingPathComponent("media/upload"), resolvingAgainstBaseURL: false)!
+                status.queryItems = [URLQueryItem(name: "command", value: "STATUS"), URLQueryItem(name: "media_id", value: mediaID)]
+                let check = try await HTTP.send(try HTTP.jsonRequest(status.url!, method: "GET", body: nil, bearer: accessToken))
+                guard check.ok else { throw failure(check, action: "check the video") }
+                processing = (check.json?["data"] as? [String: Any])?["processing_info"] as? [String: Any]
+            }
+        }
+        throw PostError.processingFailed("X is taking too long to process the video.")
+    }
+}
+
+// MARK: - YouTube
+
+/// Uploads videos through the YouTube Data API with the person's own Google Cloud
+/// OAuth client (type iOS).
+struct YouTubeClient {
+    static let authorizeURL = URL(string: "https://accounts.google.com/o/oauth2/v2/auth")!
+    static let tokenURL = URL(string: "https://oauth2.googleapis.com/token")!
+    static let scopes = "https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly"
+
+    /// Google's iOS redirect: the client ID reversed, e.g. com.googleusercontent.apps.123-abc
+    static func redirectScheme(for clientID: String) -> String {
+        clientID.split(separator: ".").reversed().joined(separator: ".")
+    }
+
+    static func redirectURI(for clientID: String) -> String { "\(redirectScheme(for: clientID)):/oauth2redirect" }
+
+    static func isValidClientID(_ id: String) -> Bool {
+        let trimmed = id.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.hasSuffix(".apps.googleusercontent.com") && !trimmed.contains(" ")
+    }
+
+    let accessToken: String
+    var privacy: String = "public"
+
+    func channelTitle() async throws -> String {
+        let url = URL(string: "https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true")!
+        let response = try await HTTP.send(try HTTP.jsonRequest(url, method: "GET", body: nil, bearer: accessToken))
+        guard response.ok else { throw PostError.invalidSetup("Couldn't read your YouTube channel: \(response.errorMessage)") }
+        guard let items = response.json?["items"] as? [[String: Any]], let first = items.first,
+              let snippet = first["snippet"] as? [String: Any], let title = snippet["title"] as? String else {
+            throw PostError.invalidSetup("This Google account doesn't have a YouTube channel yet. Create one in the YouTube app first.")
+        }
+        return title
+    }
+
+    func post(text: String, media: [MediaItem]) async throws -> URL? {
+        guard let video = media.first(where: { $0.kind == .video }) else {
+            throw PostError.rejected("YouTube needs a video. Add one to post here.")
+        }
+        // YouTube doesn't allow < or > in titles and descriptions.
+        let clean = text.replacingOccurrences(of: "<", with: "").replacingOccurrences(of: ">", with: "")
+        let lines = clean.split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: false)
+        var title = String((lines.first ?? "").prefix(100)).trimmingCharacters(in: .whitespaces)
+        if title.isEmpty { title = "New video" }
+        let description = lines.count > 1 ? String(lines[1]).trimmingCharacters(in: .whitespacesAndNewlines) : ""
+
+        // 1. Start a resumable upload with the video's details.
+        let metadata: [String: Any] = [
+            "snippet": ["title": title, "description": String(description.prefix(4900)), "categoryId": "22"],
+            "status": ["privacyStatus": privacy, "selfDeclaredMadeForKids": false],
+        ]
+        var start = URLRequest(url: URL(string: "https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status")!)
+        start.httpMethod = "POST"
+        start.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
+        start.setValue("application/json; charset=UTF-8", forHTTPHeaderField: "Content-Type")
+        start.setValue(String(video.byteCount), forHTTPHeaderField: "X-Upload-Content-Length")
+        start.setValue(video.mimeType, forHTTPHeaderField: "X-Upload-Content-Type")
+        start.httpBody = try JSONSerialization.data(withJSONObject: metadata)
+        let (startData, startResponse) = try await HTTP.session.data(for: start)
+        let startHTTP = startResponse as? HTTPURLResponse
+        guard let startHTTP, (200..<300).contains(startHTTP.statusCode),
+              let location = startHTTP.value(forHTTPHeaderField: "Location"), let uploadURL = URL(string: location) else {
+            let response = HTTP.Response(status: startHTTP?.statusCode ?? 0, data: startData)
+            throw failure(response)
+        }
+
+        // 2. Send the video file.
+        var put = URLRequest(url: uploadURL)
+        put.httpMethod = "PUT"
+        put.setValue(video.mimeType, forHTTPHeaderField: "Content-Type")
+        let (data, response) = try await HTTP.session.upload(for: put, fromFile: video.fileURL)
+        let result = HTTP.Response(status: (response as? HTTPURLResponse)?.statusCode ?? 0, data: data)
+        guard result.ok, let id = result.json?["id"] as? String else { throw failure(result) }
+        return URL(string: "https://youtu.be/\(id)")
+    }
+
+    private func failure(_ response: HTTP.Response) -> PostError {
+        switch response.status {
+        case 401:
+            return .invalidSetup("YouTube signed you out. Connect it again in Settings → One-tap posting.")
+        case 403 where response.errorMessage.localizedCaseInsensitiveContains("quota"):
+            return .rejected("Your Google project's daily YouTube upload quota is used up. It resets at midnight Pacific time.")
+        default:
+            return .rejected("YouTube didn't accept the video: \(response.errorMessage)")
+        }
     }
 }
