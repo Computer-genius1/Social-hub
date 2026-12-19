@@ -3,6 +3,8 @@ import SwiftUI
 struct SettingsView: View {
     @EnvironmentObject private var wellbeing: WellbeingManager
     @EnvironmentObject private var store: HubStore
+    @EnvironmentObject private var accounts: DirectAccounts
+    @State private var showOneTap = false
     @Environment(\.dismiss) private var dismiss
 
     @State private var limitText = ""
@@ -44,6 +46,7 @@ struct SettingsView: View {
                 VStack(spacing: 20) {
                     if protectedLocked { parentGate }
                     hubs
+                    oneTapPosting
                     digitalWellbeing
                     wellness
                     parentalControls
@@ -132,6 +135,35 @@ struct SettingsView: View {
         }
         .disabled(protectedLocked)
         .opacity(protectedLocked ? 0.5 : 1)
+    }
+
+    private var oneTapPosting: some View {
+        HubCard("One-tap posting") {
+            Text("Mega Post sends to these instantly, with your text, photos and video.")
+                .font(.subheadline)
+                .foregroundStyle(.white.opacity(0.65))
+            ForEach(DirectService.allCases) { service in
+                HStack {
+                    Text(service.displayName).foregroundStyle(.white)
+                    Spacer()
+                    Text(accounts.accountLabel(service) ?? "Not set up")
+                        .font(.subheadline)
+                        .foregroundStyle(accounts.isConnected(service) ? Color.hubConnected : Color.white.opacity(0.5))
+                        .lineLimit(1)
+                }
+            }
+            Button { showOneTap = true } label: {
+                Label("Manage one-tap posting", systemImage: "bolt.fill")
+                    .font(.subheadline.weight(.semibold))
+            }
+        }
+        .sheet(isPresented: $showOneTap) {
+            OneTapAccountsView()
+                .environmentObject(accounts)
+                .environmentObject(store)
+                .preferredColorScheme(.dark)
+                .tint(Color.hubAccent)
+        }
     }
 
     private var digitalWellbeing: some View {

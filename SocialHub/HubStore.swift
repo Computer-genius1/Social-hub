@@ -49,6 +49,22 @@ final class HubStore: ObservableObject {
         refreshConnections()
     }
 
+    /// Adds a catalog hub if it's missing, and lets the caller adjust it
+    /// (for example, pointing Mastodon at the person's own server).
+    func ensureHub(_ id: String, configure: ((inout Hub) -> Void)? = nil) {
+        if let index = hubs.firstIndex(where: { $0.id == id }) {
+            if let configure {
+                var hub = hubs[index]
+                configure(&hub)
+                hubs[index] = hub
+            }
+        } else if var hub = HubCatalog.all.first(where: { $0.id == id }) {
+            configure?(&hub)
+            hubs.append(hub)
+            refreshConnections()
+        }
+    }
+
     func remove(_ hub: Hub) {
         hubs.removeAll { $0.id == hub.id }
     }

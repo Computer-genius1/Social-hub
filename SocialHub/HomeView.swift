@@ -3,6 +3,7 @@ import SwiftUI
 struct HomeView: View {
     @EnvironmentObject private var store: HubStore
     @EnvironmentObject private var wellbeing: WellbeingManager
+    @EnvironmentObject private var accounts: DirectAccounts
     @State private var openHub: Hub?
     @State private var showSettings = false
     @State private var showAddHub = false
@@ -130,6 +131,7 @@ struct HomeView: View {
         view
             .environmentObject(store)
             .environmentObject(wellbeing)
+            .environmentObject(accounts)
             .modifier(WellbeingGuard())
             .preferredColorScheme(.dark)
             .tint(Color.hubAccent)

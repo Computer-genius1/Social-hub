@@ -4,6 +4,7 @@ import SwiftUI
 struct SocialHubApp: App {
     @StateObject private var store = HubStore()
     @StateObject private var wellbeing = WellbeingManager()
+    @StateObject private var accounts = DirectAccounts()
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some Scene {
@@ -11,6 +12,7 @@ struct SocialHubApp: App {
             HomeView()
                 .environmentObject(store)
                 .environmentObject(wellbeing)
+                .environmentObject(accounts)
                 .modifier(WellbeingGuard())
                 .preferredColorScheme(.dark)
                 .tint(Color.hubAccent)

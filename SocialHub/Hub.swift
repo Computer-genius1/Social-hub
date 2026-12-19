@@ -64,6 +64,45 @@ struct Hub: Codable, Identifiable, Hashable {
         return domains
     }
 
+    enum MediaRequirement { case none, photoOrVideo, video }
+
+    /// What a post must include on this network.
+    var mediaRequirement: MediaRequirement {
+        switch id {
+        case "youtube", "tiktok": return .video
+        case "instagram": return .photoOrVideo
+        default: return .none
+        }
+    }
+
+    /// The page Mega Post opens: the site's uploader when there are photos or
+    /// videos, otherwise its text composer.
+    func megaPostURL(text: String, hasMedia: Bool) -> URL? {
+        if hasMedia {
+            switch id {
+            case "youtube": return URL(string: "https://www.youtube.com/upload")
+            case "tiktok": return URL(string: "https://www.tiktok.com/tiktokstudio/upload")
+            case "reddit":
+                var copy = self
+                copy.composeTemplate = "https://www.reddit.com/submit?type=IMAGE&title={title}"
+                return copy.composeURL(for: text)
+            default: break
+            }
+        }
+        return composeURL(for: text)
+    }
+
+    /// YouTube's and TikTok's uploaders only exist on their desktop sites.
+    func megaPostDesktopMode(hasMedia: Bool) -> Bool {
+        desktopMode || (hasMedia && (id == "youtube" || id == "tiktok"))
+    }
+
+    /// Whether `megaPostURL` already contains the text.
+    func megaPostPrefillsText(hasMedia: Bool) -> Bool {
+        if hasMedia && (id == "youtube" || id == "tiktok") { return false }
+        return prefillsText
+    }
+
     /// Universal link that opens the platform's own iPhone app when it is installed.
     var appLinkURL: URL? {
         switch id {
@@ -134,6 +173,10 @@ enum HubCatalog {
         Hub(id: "bluesky", name: "Bluesky", homeURL: "https://bsky.app",
             composeTemplate: "https://bsky.app/intent/compose?text={text}",
             gradient: ["1185FE", "0560C9"], glyph: "cloud.fill", cookieDomain: "bsky.app"),
+        Hub(id: "mastodon", name: "Mastodon", homeURL: "https://mastodon.social",
+            composeTemplate: "https://mastodon.social/share?text={text}",
+            gradient: ["6364FF", "563ACC"], glyph: "m", glyphStyle: .square,
+            cookieDomain: "mastodon.social"),
         Hub(id: "pinterest", name: "Pinterest", homeURL: "https://www.pinterest.com",
             gradient: ["E60023", "AD081B"], glyph: "P", glyphStyle: .circle,
             cookieDomain: "pinterest.com", loginCookies: ["_auth"], supportsMegaPost: false),
