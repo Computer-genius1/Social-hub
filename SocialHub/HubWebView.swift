@@ -82,7 +82,7 @@ final class WebViewModel: NSObject, ObservableObject, WKNavigationDelegate, WKUI
         // App links (mailto:, tel:, app schemes) open only when the person tapped them,
         // so a site can't bounce them out of Social Hub on its own.
         if navigationAction.navigationType == .linkActivated {
-            UIApplication.shared.open(url)
+            _ = await UIApplication.shared.open(url)
         }
         return .cancel
     }
