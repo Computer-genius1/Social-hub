@@ -48,6 +48,14 @@ struct MegaPostView: View {
     @State private var showCopied = false
 
     private var trimmedDraft: String { draft.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    /// Added on its own line after the person's text on every post that has text.
+    static let watermark = "This post was made with Social Hub"
+
+    /// What actually gets posted: the person's text, then the watermark.
+    private var outgoingText: String {
+        trimmedDraft.isEmpty ? "" : trimmedDraft + "\n\n" + Self.watermark
+    }
     private var hasVideo: Bool { media.contains { $0.kind == .video } }
     private var canPost: Bool {
         (!trimmedDraft.isEmpty || !media.isEmpty) && !selected.isEmpty && !loadingMedia
@@ -99,7 +107,7 @@ struct MegaPostView: View {
                     messageCard
                     mediaCard
                     destinationsCard
-                    ShareLink(item: trimmedDraft) {
+                    ShareLink(item: outgoingText) {
                         Label("Share text to other apps instead", systemImage: "square.and.arrow.up")
                             .font(.subheadline.weight(.semibold))
                     }
@@ -144,8 +152,14 @@ struct MegaPostView: View {
             .background(RoundedRectangle(cornerRadius: 14).fill(Color.hubField))
             .overlay(RoundedRectangle(cornerRadius: 14)
                 .strokeBorder(editorFocused ? Color.hubAccent : .clear, lineWidth: 2))
+            if !trimmedDraft.isEmpty {
+                Label("Ends with “\(Self.watermark)”", systemImage: "signature")
+                    .font(.caption)
+                    .foregroundStyle(.white.opacity(0.6))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
             HStack {
-                Text("\(draft.count) characters")
+                Text(trimmedDraft.isEmpty ? "0 characters" : "\(outgoingText.count) characters with signature")
                 Spacer()
                 if let warning = lengthWarning {
                     Text(warning).foregroundStyle(Color.hubWarning)
@@ -157,7 +171,7 @@ struct MegaPostView: View {
     }
 
     private var lengthWarning: String? {
-        let count = trimmedDraft.count
+        let count = outgoingText.count
         if count > 300 && selected.contains("bluesky") && accounts.isConnected(.bluesky) { return "Bluesky allows 300" }
         if count > 280 && selected.contains("x") { return "X allows 280 without Premium" }
         if count > 2000 && selected.contains("discord") { return "Discord allows 2000" }
@@ -382,7 +396,7 @@ struct MegaPostView: View {
     private func startPosting() {
         guard canPost else { return }
         editorFocused = false
-        postText = trimmedDraft
+        postText = outgoingText
         postMedia = media
         postHubs = store.megaPostHubs.filter { selected.contains($0.id) }
         states = [:]

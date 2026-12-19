@@ -10,6 +10,7 @@ Native SwiftUI version of the Social Hub Android app: all your social networks i
 - **Tile menu** (the ⌄ button or a long press): open in Social Hub, open the platform's app, open in Safari, move earlier or later, sign out, remove.
 - **Add Hub**: Threads, LinkedIn, Bluesky, Pinterest, Twitch, Tumblr, Snapchat, or any website.
 - **Mega Post**: write once (text, up to 4 photos or 1 video, or media with no text), pick your hubs, tap **Post**.
+  - Every post with text ends with a "This post was made with Social Hub" line, added after your text. Media-only posts get no text.
   - **One-tap (instant)**: Bluesky (app password), Mastodon (sign in), Discord (channel webhook), X, YouTube, TikTok (videos) and Instagram (videos, as Reels) post straight from Social Hub in the background. Set them up in **Settings → One-tap posting**. X, YouTube, TikTok and Instagram need your own free developer app (the in-app setup screens walk through it; see below).
   - **Every other hub** opens one after another with everything loaded: the text is filled in (by link on X, Threads, LinkedIn, Bluesky and Reddit, or typed in when you tap the post box elsewhere), and photos or videos are attached to the site's upload box automatically. YouTube and TikTok open their video uploaders. You tap the site's own Post button.
 - **Settings**, like the Android app:

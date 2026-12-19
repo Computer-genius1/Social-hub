@@ -50,6 +50,13 @@ final class SocialHubUITests: XCTestCase {
         XCTAssertTrue(element("mega-post").waitForExistence(timeout: 10))
         element("mega-post").tap()
         XCTAssertTrue(app.staticTexts["Photos & video"].waitForExistence(timeout: 5))
+        // Typing a post shows the Social Hub signature that's added after the text.
+        let editor = app.textViews.firstMatch
+        XCTAssertTrue(editor.waitForExistence(timeout: 5))
+        editor.tap()
+        editor.typeText("Hello")
+        let signature = app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "This post was made with Social Hub")).firstMatch
+        XCTAssertTrue(signature.waitForExistence(timeout: 5))
         app.buttons["Close"].firstMatch.tap()
         XCTAssertTrue(element("mega-post").waitForExistence(timeout: 5))
     }
