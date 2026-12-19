@@ -72,7 +72,9 @@ final class SocialHubUITests: XCTestCase {
         XCTAssertGreaterThan(frame.midX, screen.width * 0.6)
         XCTAssertGreaterThan(frame.midY, screen.height * 0.75)
         close.tap()
-        XCTAssertTrue(element("hub-youtube").waitForExistence(timeout: 5))
-        XCTAssertFalse(element("browser-close").exists)
+        // The browser slides away; wait for it to be gone.
+        let gone = expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: close)
+        wait(for: [gone], timeout: 10)
+        XCTAssertTrue(element("hub-youtube").isHittable)
     }
 }
