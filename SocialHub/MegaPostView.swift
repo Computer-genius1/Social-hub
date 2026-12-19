@@ -278,7 +278,7 @@ struct MegaPostView: View {
                     Image(systemName: "bolt.fill").foregroundStyle(Color.hubAccent)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("One-tap posting").font(.subheadline.weight(.semibold)).foregroundStyle(.white)
-                        Text("Bluesky, Mastodon, Discord, X and YouTube can post instantly, without opening.")
+                        Text("Bluesky, Mastodon, Discord, X, YouTube, TikTok and Instagram can post instantly.")
                             .font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer(minLength: 0)
@@ -304,7 +304,8 @@ struct MegaPostView: View {
         default:
             break
         }
-        if accounts.service(for: hub) != nil { return ("⚡ Posts instantly", Color.hubConnected) }
+        if accounts.service(for: hub, media: media) != nil { return ("⚡ Posts instantly", Color.hubConnected) }
+        if accounts.service(for: hub) != nil { return ("⚡ Instant with a video", Color.secondary) }
         if store.status(for: hub) == .connected { return ("Opens ready to post", Color.secondary) }
         return ("Opens site · sign in once", Color.secondary)
     }
@@ -386,7 +387,7 @@ struct MegaPostView: View {
 
         var guided: [Hub] = []
         for hub in postHubs {
-            if let service = accounts.service(for: hub) {
+            if let service = accounts.service(for: hub, media: postMedia) {
                 send(hub, via: service)
             } else {
                 states[hub.id] = .needsFinish
@@ -653,7 +654,7 @@ struct MegaPostView: View {
     }
 
     private var directSummary: String? {
-        let direct = postHubs.filter { accounts.service(for: $0) != nil }
+        let direct = postHubs.filter { accounts.service(for: $0, media: postMedia) != nil }
         guard !direct.isEmpty else { return nil }
         let sending = direct.filter { states[$0.id] == .sending }.count
         let failed = direct.filter { if case .some(.failed) = states[$0.id] { return true } else { return false } }.count

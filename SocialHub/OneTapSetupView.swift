@@ -1,6 +1,7 @@
 import SwiftUI
 import AuthenticationServices
 import CryptoKit
+import WebKit
 
 /// Lists the networks that can post instantly from Mega Post and sets each one up.
 struct OneTapAccountsView: View {
@@ -11,7 +12,7 @@ struct OneTapAccountsView: View {
         NavigationStack {
             List {
                 Section {
-                    Text("These networks post instantly when you tap Post in Mega Post, with your text, photos and video. Nothing opens; it's sent straight from Social Hub. X and YouTube need a free developer app of your own, and each setup screen walks you through it.")
+                    Text("These networks post instantly when you tap Post in Mega Post, with your text, photos and video. Nothing opens; it's sent straight from Social Hub. X, YouTube, TikTok and Instagram need a free developer app of your own, and each setup screen walks you through it.")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
@@ -37,7 +38,7 @@ struct OneTapAccountsView: View {
                     }
                 }
                 Section {
-                    Text("Facebook, Instagram, TikTok and Threads only let apps they have reviewed post for you. For those, Mega Post opens each site with your text and media already loaded, so you only tap its Post button.")
+                    Text("Facebook and Threads only let apps they have reviewed post for you, and TikTok and Instagram photo posts need a web server. For those, Mega Post opens each site with your text and media already loaded, so you only tap its Post button.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 } header: {
@@ -62,6 +63,8 @@ struct OneTapAccountsView: View {
         case .discord: DiscordSetupView()
         case .x: XSetupView()
         case .youtube: YouTubeSetupView()
+        case .tiktok: TikTokSetupView()
+        case .instagram: InstagramSetupView()
         }
     }
 }
@@ -660,6 +663,278 @@ struct YouTubeSetupView: View {
                 let credentials = try await authenticator.signInToYouTube(clientID: clientID.trimmed, privacy: privacy)
                 accounts.setYouTube(credentials)
                 store.ensureHub("youtube")
+                dismiss()
+            } catch is CancellationError {
+            } catch {
+                self.error = error.localizedDescription
+            }
+            working = false
+        }
+    }
+}
+
+/// Sign-in in an in-app browser sheet that catches the redirect to an https
+/// address before it loads. Used for TikTok, which doesn't allow app links as
+/// redirect addresses.
+@MainActor
+final class EmbeddedWebAuth: NSObject, WKNavigationDelegate {
+    private static let userAgent = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1"
+    private var continuation: CheckedContinuation<URL, Error>?
+    private var redirectPrefix = ""
+    private var presented: UIViewController?
+
+    func authorize(url: URL, redirectURI: String, title: String) async throws -> URL {
+        redirectPrefix = redirectURI
+        return try await withCheckedThrowingContinuation { continuation in
+            guard let top = Self.topViewController() else {
+                continuation.resume(throwing: PostError.invalidSetup("Couldn't open the sign-in page."))
+                return
+            }
+            self.continuation = continuation
+            let configuration = WKWebViewConfiguration()
+            configuration.websiteDataStore = .default()
+            let webView = WKWebView(frame: .zero, configuration: configuration)
+            webView.customUserAgent = Self.userAgent
+            webView.navigationDelegate = self
+            let page = UIViewController()
+            page.view = webView
+            page.title = title
+            page.navigationItem.leftBarButtonItem = UIBarButtonItem(systemItem: .cancel, primaryAction: UIAction { [weak self] _ in
+                self?.finish(.failure(CancellationError()))
+            })
+            let navigation = UINavigationController(rootViewController: page)
+            navigation.isModalInPresentation = true
+            navigation.overrideUserInterfaceStyle = .dark
+            presented = navigation
+            top.present(navigation, animated: true)
+            webView.load(URLRequest(url: url))
+        }
+    }
+
+    func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction) async -> WKNavigationActionPolicy {
+        if let url = navigationAction.request.url, url.absoluteString.hasPrefix(redirectPrefix) {
+            finish(.success(url))
+            return .cancel
+        }
+        return .allow
+    }
+
+    private func finish(_ result: Result<URL, Error>) {
+        guard let continuation else { return }
+        self.continuation = nil
+        presented?.dismiss(animated: true)
+        presented = nil
+        continuation.resume(with: result)
+    }
+
+    private static func topViewController() -> UIViewController? {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        var top = scenes.flatMap(\.windows).first(where: \.isKeyWindow)?.rootViewController
+        while let next = top?.presentedViewController { top = next }
+        return top
+    }
+}
+
+@MainActor
+final class TikTokAuthenticator: ObservableObject {
+    private let web = EmbeddedWebAuth()
+
+    func signIn(clientKey: String, clientSecret: String, redirectURI: String, privacy: String) async throws -> TikTokCredentials {
+        let pkce = PKCE()
+        var authorize = URLComponents(url: TikTokClient.authorizeURL, resolvingAgainstBaseURL: false)!
+        authorize.queryItems = [
+            URLQueryItem(name: "client_key", value: clientKey),
+            URLQueryItem(name: "response_type", value: "code"),
+            URLQueryItem(name: "scope", value: TikTokClient.scopes),
+            URLQueryItem(name: "redirect_uri", value: redirectURI),
+            URLQueryItem(name: "state", value: pkce.state),
+        ]
+        let callback = try await web.authorize(url: authorize.url!, redirectURI: redirectURI, title: "TikTok")
+        let code = try OAuthWebSession.code(from: callback, expectedState: pkce.state, serviceName: "TikTok")
+        let response = try await HTTP.send(HTTP.formRequest(TikTokClient.tokenURL, fields: [
+            "client_key": clientKey,
+            "client_secret": clientSecret,
+            "code": code,
+            "grant_type": "authorization_code",
+            "redirect_uri": redirectURI,
+        ]))
+        guard response.ok, let token = OAuthToken.from(response.json) else {
+            throw PostError.invalidSetup("TikTok sign-in failed: \(response.errorMessage). Check the client key, client secret and redirect URI.")
+        }
+        let name = try await TikTokClient(accessToken: token.accessToken).displayName()
+        return TikTokCredentials(clientKey: clientKey, clientSecret: clientSecret, redirectURI: redirectURI,
+                                 token: token, displayName: name, privacy: privacy)
+    }
+}
+
+@MainActor
+final class InstagramAuthenticator: ObservableObject {
+    private let web = OAuthWebSession()
+
+    /// Facebook Login for an iOS app: the redirect is fb{APP_ID}://authorize/ and the
+    /// token (valid about 60 days) comes back directly, so no app secret is needed.
+    func signIn(appID: String) async throws -> InstagramCredentials {
+        let pkce = PKCE()
+        let redirectURI = "fb\(appID)://authorize/"
+        var authorize = URLComponents(string: "https://www.facebook.com/dialog/oauth")!
+        authorize.queryItems = [
+            URLQueryItem(name: "client_id", value: appID),
+            URLQueryItem(name: "redirect_uri", value: redirectURI),
+            URLQueryItem(name: "response_type", value: "token"),
+            URLQueryItem(name: "scope", value: InstagramClient.scopes),
+            URLQueryItem(name: "state", value: pkce.state),
+        ]
+        let callback = try await web.authorize(url: authorize.url!, callbackScheme: "fb\(appID)", serviceName: "Facebook")
+        // The token is in the fragment (#access_token=…), or an error in the query.
+        var fields: [String: String] = [:]
+        for part in [URLComponents(url: callback, resolvingAgainstBaseURL: false)?.query, callback.fragment] {
+            guard let part else { continue }
+            for item in URLComponents(string: "?" + part)?.queryItems ?? [] { fields[item.name] = item.value }
+        }
+        if let error = fields["error_description"] ?? fields["error"] {
+            throw PostError.invalidSetup("Facebook sign-in failed: \(error)")
+        }
+        guard fields["state"] == pkce.state, let token = fields["access_token"] else {
+            throw PostError.invalidSetup("Facebook didn't grant access. Try again.")
+        }
+        let lifetime = Double(fields["expires_in"] ?? "") ?? 60 * 24 * 3600
+        let account = try await InstagramClient.linkedAccount(accessToken: token)
+        return InstagramCredentials(appID: appID, accessToken: token,
+                                    expiresAt: Date().addingTimeInterval(lifetime > 0 ? lifetime : 60 * 24 * 3600),
+                                    instagramUserID: account.id, username: account.username)
+    }
+}
+
+struct TikTokSetupView: View {
+    @EnvironmentObject private var accounts: DirectAccounts
+    @EnvironmentObject private var store: HubStore
+    @Environment(\.dismiss) private var dismiss
+    @StateObject private var authenticator = TikTokAuthenticator()
+    @State private var clientKey = ""
+    @State private var clientSecret = ""
+    @State private var redirectURI = "https://computer-genius1.github.io/social-hub/tiktok-auth"
+    @State private var privacy = "SELF_ONLY"
+    @State private var working = false
+    @State private var error: String?
+
+    var body: some View {
+        Form {
+            ConnectedAccountSection(service: .tiktok)
+            Section {
+                privacyPicker
+                    .onChange(of: privacy) { accounts.setTikTokPrivacy($0) }
+            } footer: {
+                Text("Until TikTok audits your developer app, it only allows posting to private accounts with Only me visibility.")
+            }
+            Section {
+                SetupStep(number: 1, text: "On TikTok for Developers, create an app and add the Login Kit and Content Posting API products. Turn on Direct Post.")
+                Button("Open developers.tiktok.com") { UIApplication.shared.open(URL(string: "https://developers.tiktok.com/apps")!) }
+                SetupStep(number: 2, text: "Under Login Kit, add this redirect URI (it never needs to load; Social Hub catches it):")
+                CopyableValue(label: "Redirect URI", value: redirectURI)
+                SetupStep(number: 3, text: "Add the scopes user.info.basic and video.publish, add your TikTok account as a target user in the app's Sandbox, then copy the Client key and Client secret below.")
+            } header: {
+                Text("Create your TikTok app (one time)")
+            } footer: {
+                Text("The client secret is kept in this iPhone's Keychain. That's fine for your own use; an App Store version should exchange tokens on a server instead.")
+            }
+            Section("Your TikTok app") {
+                TextField("Client key", text: $clientKey)
+                    .textInputAutocapitalization(.never).autocorrectionDisabled().font(.footnote.monospaced())
+                SecureField("Client secret", text: $clientSecret)
+                    .textInputAutocapitalization(.never).autocorrectionDisabled().font(.footnote.monospaced())
+                TextField("Redirect URI", text: $redirectURI)
+                    .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL).font(.footnote.monospaced())
+            }
+            ConnectButtonSection(title: "Sign in to TikTok", working: working, error: error,
+                                 disabled: clientKey.trimmed.isEmpty || clientSecret.trimmed.isEmpty || !redirectURI.trimmed.lowercased().hasPrefix("https://"),
+                                 action: connect)
+        }
+        .scrollContentBackground(.hidden)
+        .background(Color.hubBackground)
+        .navigationTitle("TikTok")
+        .onAppear {
+            if let saved = accounts.data.tiktok {
+                if clientKey.isEmpty { clientKey = saved.clientKey }
+                redirectURI = saved.redirectURI
+                privacy = saved.privacy
+            }
+        }
+    }
+
+    private var privacyPicker: some View {
+        Picker("Who can watch", selection: $privacy) {
+            Text("Only me").tag("SELF_ONLY")
+            Text("Friends").tag("MUTUAL_FOLLOW_FRIENDS")
+            Text("Followers").tag("FOLLOWER_OF_CREATOR")
+            Text("Everyone").tag("PUBLIC_TO_EVERYONE")
+        }
+    }
+
+    private func connect() {
+        working = true
+        error = nil
+        Task {
+            do {
+                let credentials = try await authenticator.signIn(clientKey: clientKey.trimmed, clientSecret: clientSecret.trimmed,
+                                                                 redirectURI: redirectURI.trimmed, privacy: privacy)
+                accounts.setTikTok(credentials)
+                store.ensureHub("tiktok")
+                dismiss()
+            } catch is CancellationError {
+            } catch {
+                self.error = error.localizedDescription
+            }
+            working = false
+        }
+    }
+}
+
+struct InstagramSetupView: View {
+    @EnvironmentObject private var accounts: DirectAccounts
+    @EnvironmentObject private var store: HubStore
+    @Environment(\.dismiss) private var dismiss
+    @StateObject private var authenticator = InstagramAuthenticator()
+    @State private var appID = ""
+    @State private var working = false
+    @State private var error: String?
+
+    var body: some View {
+        Form {
+            ConnectedAccountSection(service: .instagram)
+            Section {
+                SetupStep(number: 1, text: "Make your Instagram a Business or Creator account and link it to a Facebook Page you manage (Instagram → Settings → Account type and tools).")
+                SetupStep(number: 2, text: "On Meta for Developers, create a Business app and add the Instagram product with Facebook Login for Business.")
+                Button("Open developers.facebook.com") { UIApplication.shared.open(URL(string: "https://developers.facebook.com/apps")!) }
+                SetupStep(number: 3, text: "In App settings → Basic, add the iOS platform with this bundle ID:")
+                CopyableValue(label: "Bundle ID", value: Bundle.main.bundleIdentifier ?? "com.computergenius.socialhub")
+                SetupStep(number: 4, text: "Copy the App ID from the top of the app's dashboard and paste it below.")
+            } header: {
+                Text("Create your Meta app (one time)")
+            } footer: {
+                Text("While the app is in development mode it can post to accounts that have a role on it, which includes yours. Videos are posted as Reels; photo posts open Instagram instead, because Instagram only takes photos from a public web address. Sign-in lasts about 60 days.")
+            }
+            Section("Meta App ID") {
+                TextField("App ID (numbers)", text: $appID)
+                    .keyboardType(.numberPad)
+                    .font(.footnote.monospaced())
+            }
+            ConnectButtonSection(title: "Sign in with Facebook", working: working, error: error,
+                                 disabled: appID.trimmed.count < 5 || !appID.trimmed.allSatisfy(\.isNumber), action: connect)
+        }
+        .scrollContentBackground(.hidden)
+        .background(Color.hubBackground)
+        .navigationTitle("Instagram")
+        .onAppear { if appID.isEmpty { appID = accounts.data.instagram?.appID ?? "" } }
+    }
+
+    private func connect() {
+        working = true
+        error = nil
+        Task {
+            do {
+                let credentials = try await authenticator.signIn(appID: appID.trimmed)
+                accounts.setInstagram(credentials)
+                store.ensureHub("instagram")
                 dismiss()
             } catch is CancellationError {
             } catch {

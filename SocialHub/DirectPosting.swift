@@ -3,7 +3,7 @@ import UIKit
 
 /// Networks Social Hub can post to directly, in the background, with one tap.
 enum DirectService: String, CaseIterable, Identifiable, Codable {
-    case bluesky, mastodon, discord, x, youtube
+    case bluesky, mastodon, discord, x, youtube, tiktok, instagram
 
     var id: String { rawValue }
 
@@ -17,11 +17,22 @@ enum DirectService: String, CaseIterable, Identifiable, Codable {
         case .discord: return "Discord"
         case .x: return "X"
         case .youtube: return "YouTube"
+        case .tiktok: return "TikTok"
+        case .instagram: return "Instagram"
         }
     }
 
-    /// X and YouTube need the person's own developer app (see the setup screens).
-    var needsDeveloperApp: Bool { self == .x || self == .youtube }
+    /// These need the person's own developer app (see the setup screens).
+    var needsDeveloperApp: Bool { [.x, .youtube, .tiktok, .instagram].contains(self) }
+
+    /// YouTube, TikTok and Instagram can only be posted to directly with a video
+    /// (TikTok and Instagram photo posts need the photos on a public web server).
+    func canPost(_ media: [MediaItem]) -> Bool {
+        switch self {
+        case .youtube, .tiktok, .instagram: return media.contains { $0.kind == .video }
+        default: return true
+        }
+    }
 }
 
 /// An OAuth access token that can be refreshed without signing in again.
@@ -89,12 +100,32 @@ struct YouTubeCredentials: Codable, Equatable {
     var privacy: String
 }
 
+struct TikTokCredentials: Codable, Equatable {
+    var clientKey: String
+    var clientSecret: String
+    var redirectURI: String
+    var token: OAuthToken
+    var displayName: String
+    /// SELF_ONLY, MUTUAL_FOLLOW_FRIENDS, FOLLOWER_OF_CREATOR or PUBLIC_TO_EVERYONE
+    var privacy: String
+}
+
+struct InstagramCredentials: Codable, Equatable {
+    var appID: String
+    var accessToken: String
+    var expiresAt: Date
+    var instagramUserID: String
+    var username: String
+}
+
 struct DirectAccountsData: Codable, Equatable {
     var bluesky: BlueskyCredentials?
     var mastodon: MastodonCredentials?
     var discord: DiscordCredentials?
     var x: XCredentials?
     var youtube: YouTubeCredentials?
+    var tiktok: TikTokCredentials?
+    var instagram: InstagramCredentials?
 }
 
 /// One-tap posting accounts. Stored in the Keychain because they include passwords
@@ -120,7 +151,15 @@ final class DirectAccounts: ObservableObject {
         case .discord: return data.discord != nil
         case .x: return data.x != nil
         case .youtube: return data.youtube != nil
+        case .tiktok: return data.tiktok != nil
+        case .instagram: return data.instagram != nil
         }
+    }
+
+    /// The direct service for a hub, if it's set up and can post this media.
+    func service(for hub: Hub, media: [MediaItem]) -> DirectService? {
+        guard let service = service(for: hub), service.canPost(media) else { return nil }
+        return service
     }
 
     /// The direct service for a hub, if one is set up.
@@ -136,6 +175,8 @@ final class DirectAccounts: ObservableObject {
         case .discord: return data.discord.map { $0.channelLabel }
         case .x: return data.x.map { "@\($0.username)" }
         case .youtube: return data.youtube.map { $0.channelTitle }
+        case .tiktok: return data.tiktok.map { $0.displayName }
+        case .instagram: return data.instagram.map { "@\($0.username)" }
         }
     }
 
@@ -144,6 +185,15 @@ final class DirectAccounts: ObservableObject {
     func setDiscord(_ value: DiscordCredentials?) { data.discord = value; save() }
     func setX(_ value: XCredentials?) { data.x = value; save() }
     func setYouTube(_ value: YouTubeCredentials?) { data.youtube = value; save() }
+
+    func setTikTok(_ value: TikTokCredentials?) { data.tiktok = value; save() }
+    func setInstagram(_ value: InstagramCredentials?) { data.instagram = value; save() }
+
+    func setTikTokPrivacy(_ privacy: String) {
+        guard data.tiktok != nil else { return }
+        data.tiktok?.privacy = privacy
+        save()
+    }
 
     func setYouTubePrivacy(_ privacy: String) {
         guard data.youtube != nil else { return }
@@ -158,6 +208,8 @@ final class DirectAccounts: ObservableObject {
         case .discord: data.discord = nil
         case .x: data.x = nil
         case .youtube: data.youtube = nil
+        case .tiktok: data.tiktok = nil
+        case .instagram: data.instagram = nil
         }
         save()
     }
@@ -189,6 +241,20 @@ final class DirectAccounts: ObservableObject {
                 save()
             }
             return try await YouTubeClient(accessToken: creds.token.accessToken, privacy: creds.privacy).post(text: text, media: media)
+        case .tiktok:
+            guard var creds = data.tiktok else { throw PostError.notConnected }
+            if creds.token.isExpiring {
+                creds.token = try await TikTokClient.refresh(creds)
+                data.tiktok = creds
+                save()
+            }
+            return try await TikTokClient(accessToken: creds.token.accessToken, preferredPrivacy: creds.privacy).post(text: text, media: media)
+        case .instagram:
+            guard let creds = data.instagram else { throw PostError.notConnected }
+            guard creds.expiresAt > Date() else {
+                throw PostError.invalidSetup("Instagram sign-in expired (it lasts about 60 days). Connect it again in Settings → One-tap posting.")
+            }
+            return try await InstagramClient(accessToken: creds.accessToken, instagramUserID: creds.instagramUserID).post(text: text, media: media)
         }
     }
 
@@ -905,5 +971,242 @@ struct YouTubeClient {
         default:
             return .rejected("YouTube didn't accept the video: \(response.errorMessage)")
         }
+    }
+}
+
+// MARK: - TikTok
+
+/// Posts videos through TikTok's Content Posting API (Direct Post) with the
+/// person's own TikTok developer app.
+struct TikTokClient {
+    static let authorizeURL = URL(string: "https://www.tiktok.com/v2/auth/authorize/")!
+    static let tokenURL = URL(string: "https://open.tiktokapis.com/v2/oauth/token/")!
+    static let scopes = "user.info.basic,video.publish"
+    private static let api = URL(string: "https://open.tiktokapis.com/v2/")!
+
+    let accessToken: String
+    var preferredPrivacy: String = "SELF_ONLY"
+
+    static func refresh(_ creds: TikTokCredentials) async throws -> OAuthToken {
+        guard let refreshToken = creds.token.refreshToken else {
+            throw PostError.invalidSetup("TikTok signed you out. Connect it again in Settings → One-tap posting.")
+        }
+        let response = try await HTTP.send(HTTP.formRequest(tokenURL, fields: [
+            "client_key": creds.clientKey,
+            "client_secret": creds.clientSecret,
+            "grant_type": "refresh_token",
+            "refresh_token": refreshToken,
+        ]))
+        guard response.ok, let token = OAuthToken.from(response.json, keepingRefreshToken: refreshToken) else {
+            throw PostError.invalidSetup("TikTok signed you out. Connect it again in Settings → One-tap posting.")
+        }
+        return token
+    }
+
+    /// TikTok answers 200 with `error.code` set when something is wrong.
+    private static func check(_ response: HTTP.Response, action: String) throws -> [String: Any] {
+        let error = response.json?["error"] as? [String: Any]
+        let code = error?["code"] as? String ?? (response.ok ? "ok" : "error")
+        guard response.ok, code == "ok" else {
+            let message = (error?["message"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? response.errorMessage
+            switch code {
+            case "access_token_invalid", "access_token_expired":
+                throw PostError.invalidSetup("TikTok signed you out. Connect it again in Settings → One-tap posting.")
+            case "unaudited_client_can_only_post_to_private_accounts":
+                throw PostError.rejected("TikTok only lets unaudited developer apps post to private accounts. Make your TikTok account private, or apply for TikTok's audit.")
+            case "spam_risk_too_many_posts", "spam_risk_user_banned_from_posting", "rate_limit_exceeded":
+                throw PostError.rejected("TikTok isn't accepting more posts from this account right now. Try again later.")
+            default:
+                throw PostError.rejected("TikTok couldn't \(action): \(message)")
+            }
+        }
+        return response.json?["data"] as? [String: Any] ?? [:]
+    }
+
+    private func call(_ path: String, body: [String: Any], action: String) async throws -> [String: Any] {
+        var request = try HTTP.jsonRequest(Self.api.appendingPathComponent(path), body: body, bearer: accessToken)
+        request.setValue("application/json; charset=UTF-8", forHTTPHeaderField: "Content-Type")
+        return try Self.check(try await HTTP.send(request), action: action)
+    }
+
+    func displayName() async throws -> String {
+        var url = URLComponents(url: Self.api.appendingPathComponent("user/info/"), resolvingAgainstBaseURL: false)!
+        url.queryItems = [URLQueryItem(name: "fields", value: "open_id,display_name")]
+        let data = try Self.check(try await HTTP.send(try HTTP.jsonRequest(url.url!, method: "GET", body: nil, bearer: accessToken)),
+                                  action: "read your profile")
+        return ((data["user"] as? [String: Any])?["display_name"] as? String) ?? "TikTok account"
+    }
+
+    func post(text: String, media: [MediaItem]) async throws -> URL? {
+        guard let video = media.first(where: { $0.kind == .video }) else {
+            throw PostError.rejected("TikTok one-tap posting needs a video.")
+        }
+
+        // 1. What this creator is allowed to post right now.
+        let creator = try await call("post/publish/creator_info/query/", body: [:], action: "check your account")
+        let options = creator["privacy_level_options"] as? [String] ?? ["SELF_ONLY"]
+        let privacy = options.contains(preferredPrivacy) ? preferredPrivacy : (options.contains("SELF_ONLY") ? "SELF_ONLY" : options.first ?? "SELF_ONLY")
+        if let maxSeconds = creator["max_video_post_duration_sec"] as? Int, let duration = video.duration, duration > Double(maxSeconds) {
+            throw PostError.fileTooLarge("TikTok lets this account post videos up to \(maxSeconds / 60) minutes.")
+        }
+
+        // 2. Start the post. Videos up to 64 MB go in one piece; larger ones in 10 MB chunks.
+        let size = video.byteCount
+        let chunkSize = size <= 64 * 1024 * 1024 ? size : 10_000_000
+        let chunkCount = max(1, size / chunkSize)
+        let start = try await call("post/publish/video/init/", body: [
+            "post_info": [
+                "title": String(text.prefix(2200)),
+                "privacy_level": privacy,
+                "disable_duet": false,
+                "disable_comment": false,
+                "disable_stitch": false,
+                "video_cover_timestamp_ms": 1000,
+            ],
+            "source_info": [
+                "source": "FILE_UPLOAD",
+                "video_size": size,
+                "chunk_size": chunkSize,
+                "total_chunk_count": chunkCount,
+            ],
+        ], action: "start the upload")
+        guard let publishID = start["publish_id"] as? String,
+              let uploadString = start["upload_url"] as? String, let uploadURL = URL(string: uploadString) else {
+            throw PostError.rejected("TikTok didn't return an upload address.")
+        }
+
+        // 3. Upload the chunks in order (the last one includes any remainder).
+        let handle = try FileHandle(forReadingFrom: video.fileURL)
+        defer { try? handle.close() }
+        for index in 0..<chunkCount {
+            let first = index * chunkSize
+            let last = index == chunkCount - 1 ? size - 1 : first + chunkSize - 1
+            try handle.seek(toOffset: UInt64(first))
+            guard let chunk = try handle.read(upToCount: last - first + 1) else { throw MediaError.unreadable }
+            var put = URLRequest(url: uploadURL)
+            put.httpMethod = "PUT"
+            put.setValue(video.mimeType, forHTTPHeaderField: "Content-Type")
+            put.setValue(String(chunk.count), forHTTPHeaderField: "Content-Length")
+            put.setValue("bytes \(first)-\(last)/\(size)", forHTTPHeaderField: "Content-Range")
+            let (_, response) = try await HTTP.session.upload(for: put, from: chunk)
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            guard status == 200 || status == 201 || status == 206 else {
+                throw PostError.rejected("TikTok stopped the upload (error \(status)). Try again.")
+            }
+        }
+
+        // 4. Wait for TikTok to publish it.
+        for _ in 0..<100 {
+            try await Task.sleep(nanoseconds: 3_000_000_000)
+            let status = try await call("post/publish/status/fetch/", body: ["publish_id": publishID], action: "check the post")
+            switch status["status"] as? String {
+            case "PUBLISH_COMPLETE", "SEND_TO_USER_INBOX":
+                if let username = creator["creator_username"] as? String {
+                    return URL(string: "https://www.tiktok.com/@\(username)")
+                }
+                return nil
+            case "FAILED":
+                throw PostError.processingFailed("TikTok couldn't publish the video: \((status["fail_reason"] as? String) ?? "unknown reason").")
+            default:
+                continue
+            }
+        }
+        throw PostError.processingFailed("TikTok is still processing the video. Check your TikTok profile in a few minutes.")
+    }
+}
+
+// MARK: - Instagram
+
+/// Publishes videos as Reels through the Instagram Graph API (Facebook Login),
+/// uploading the file straight from the phone.
+struct InstagramClient {
+    static let scopes = "instagram_basic,instagram_content_publish,pages_show_list,pages_read_engagement,business_management"
+    private static let graph = URL(string: "https://graph.facebook.com/")!
+
+    let accessToken: String
+    let instagramUserID: String
+
+    /// Finds the Instagram professional account linked to one of the person's Facebook Pages.
+    static func linkedAccount(accessToken: String) async throws -> (id: String, username: String) {
+        var url = URLComponents(url: graph.appendingPathComponent("me/accounts"), resolvingAgainstBaseURL: false)!
+        url.queryItems = [
+            URLQueryItem(name: "fields", value: "name,instagram_business_account{id,username}"),
+            URLQueryItem(name: "access_token", value: accessToken),
+        ]
+        let response = try await HTTP.send(try HTTP.jsonRequest(url.url!, method: "GET", body: nil))
+        guard response.ok else { throw PostError.invalidSetup("Couldn't read your Facebook Pages: \(response.errorMessage)") }
+        let pages = response.json?["data"] as? [[String: Any]] ?? []
+        for page in pages {
+            if let account = page["instagram_business_account"] as? [String: Any], let id = account["id"] as? String {
+                return (id, account["username"] as? String ?? "instagram")
+            }
+        }
+        throw PostError.invalidSetup("No Instagram professional account was found. Switch your Instagram to a Business or Creator account, link it to a Facebook Page you manage, and allow that Page when signing in.")
+    }
+
+    private func form(_ path: String, _ fields: [String: String]) async throws -> HTTP.Response {
+        var all = fields
+        all["access_token"] = accessToken
+        return try await HTTP.send(HTTP.formRequest(Self.graph.appendingPathComponent(path), fields: all))
+    }
+
+    private func failure(_ response: HTTP.Response, action: String) -> PostError {
+        if response.status == 401 || response.errorMessage.localizedCaseInsensitiveContains("session has expired") {
+            return .invalidSetup("Instagram signed you out. Connect it again in Settings → One-tap posting.")
+        }
+        return .rejected("Instagram couldn't \(action): \(response.errorMessage)")
+    }
+
+    func post(text: String, media: [MediaItem]) async throws -> URL? {
+        guard let video = media.first(where: { $0.kind == .video }) else {
+            throw PostError.rejected("Instagram one-tap posting needs a video (posted as a Reel).")
+        }
+
+        // 1. Create a Reel container that accepts an upload from this phone.
+        let create = try await form("\(instagramUserID)/media", [
+            "media_type": "REELS",
+            "upload_type": "resumable",
+            "caption": String(text.prefix(2200)),
+            "share_to_feed": "true",
+        ])
+        guard create.ok, let containerID = create.json?["id"] as? String else { throw failure(create, action: "start the Reel") }
+        let uploadURL = (create.json?["uri"] as? String).flatMap(URL.init(string:))
+            ?? URL(string: "https://rupload.facebook.com/ig-api-upload/\(containerID)")!
+
+        // 2. Upload the video.
+        var upload = URLRequest(url: uploadURL)
+        upload.httpMethod = "POST"
+        upload.setValue("OAuth \(accessToken)", forHTTPHeaderField: "Authorization")
+        upload.setValue("0", forHTTPHeaderField: "offset")
+        upload.setValue(String(video.byteCount), forHTTPHeaderField: "file_size")
+        let (data, response) = try await HTTP.session.upload(for: upload, fromFile: video.fileURL)
+        let uploaded = HTTP.Response(status: (response as? HTTPURLResponse)?.statusCode ?? 0, data: data)
+        guard uploaded.ok else { throw failure(uploaded, action: "upload the video") }
+
+        // 3. Wait for Instagram to process it.
+        var ready = false
+        for _ in 0..<100 where !ready {
+            try await Task.sleep(nanoseconds: 3_000_000_000)
+            var url = URLComponents(url: Self.graph.appendingPathComponent(containerID), resolvingAgainstBaseURL: false)!
+            url.queryItems = [URLQueryItem(name: "fields", value: "status_code,status"),
+                              URLQueryItem(name: "access_token", value: accessToken)]
+            let check = try await HTTP.send(try HTTP.jsonRequest(url.url!, method: "GET", body: nil))
+            guard check.ok else { throw failure(check, action: "check the video") }
+            switch check.json?["status_code"] as? String {
+            case "FINISHED": ready = true
+            case "ERROR", "EXPIRED":
+                throw PostError.processingFailed("Instagram couldn't process the video: \((check.json?["status"] as? String) ?? "unknown error"). Reels must be 3 seconds to 15 minutes long.")
+            default: continue
+            }
+        }
+        guard ready else { throw PostError.processingFailed("Instagram is taking too long to process the video.") }
+
+        // 4. Publish it.
+        let publish = try await form("\(instagramUserID)/media_publish", ["creation_id": containerID])
+        guard publish.ok, let mediaID = publish.json?["id"] as? String else { throw failure(publish, action: "publish the Reel") }
+        var link = URLComponents(url: Self.graph.appendingPathComponent(mediaID), resolvingAgainstBaseURL: false)!
+        link.queryItems = [URLQueryItem(name: "fields", value: "permalink"), URLQueryItem(name: "access_token", value: accessToken)]
+        let permalink = try? await HTTP.send(try HTTP.jsonRequest(link.url!, method: "GET", body: nil))
+        return (permalink?.json?["permalink"] as? String).flatMap(URL.init(string:))
     }
 }
