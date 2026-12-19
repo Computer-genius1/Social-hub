@@ -648,23 +648,11 @@ struct HubBrowserView: View {
     }
 
     private var closeButton: some View {
-        Menu {
-            Button { model.webView.goBack() } label: { Label("Back", systemImage: "chevron.backward") }
-                .disabled(!model.canGoBack)
-            Button { model.webView.goForward() } label: { Label("Forward", systemImage: "chevron.forward") }
-                .disabled(!model.canGoForward)
-            Button { model.webView.reload() } label: { Label("Reload", systemImage: "arrow.clockwise") }
-            Button { model.load(URL(string: hub.homeURL)) } label: { Label("\(hub.name) home", systemImage: "house") }
-            Divider()
-            if let current = model.currentURL {
-                Button { UIApplication.shared.open(current) } label: { Label("Open in Safari", systemImage: "safari") }
-                Button { Clipboard.copy(current.absoluteString) } label: { Label("Copy link", systemImage: "link") }
-            }
-            Button(role: .destructive) {
-                store.signOut(hub) { model.load(URL(string: hub.homeURL)) }
-            } label: {
-                Label("Sign out of \(hub.name)", systemImage: "rectangle.portrait.and.arrow.right")
-            }
+        // A plain button (tap closes) with a long-press menu. A Menu with a primary
+        // action doesn't reliably pass taps through on iPad.
+        Button {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            dismiss()
         } label: {
             Image(systemName: "xmark")
                 .font(.system(size: 17, weight: .bold))
@@ -675,10 +663,10 @@ struct HubBrowserView: View {
                 .overlay(Circle().strokeBorder(.white.opacity(0.25), lineWidth: 1))
                 .shadow(color: .black.opacity(0.35), radius: 6, y: 2)
                 .contentShape(Circle())
-        } primaryAction: {
-            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-            dismiss()
         }
+        .buttonStyle(.plain)
+        .contentShape(.contextMenuPreview, Circle())
+        .contextMenu { browserMenuItems }
         .accessibilityLabel("Close \(hub.name)")
         .accessibilityHint("Double-tap to close. Hold for back, reload and more.")
         .accessibilityIdentifier("browser-close")
@@ -687,6 +675,25 @@ struct HubBrowserView: View {
                 .onChanged { value in dragOffset = value.translation }
                 .onEnded { value in snap(to: value.location) }
         )
+    }
+
+    @ViewBuilder private var browserMenuItems: some View {
+        Button { model.webView.goBack() } label: { Label("Back", systemImage: "chevron.backward") }
+            .disabled(!model.canGoBack)
+        Button { model.webView.goForward() } label: { Label("Forward", systemImage: "chevron.forward") }
+            .disabled(!model.canGoForward)
+        Button { model.webView.reload() } label: { Label("Reload", systemImage: "arrow.clockwise") }
+        Button { model.load(URL(string: hub.homeURL)) } label: { Label("\(hub.name) home", systemImage: "house") }
+        Divider()
+        if let current = model.currentURL {
+            Button { UIApplication.shared.open(current) } label: { Label("Open in Safari", systemImage: "safari") }
+            Button { Clipboard.copy(current.absoluteString) } label: { Label("Copy link", systemImage: "link") }
+        }
+        Button(role: .destructive) {
+            store.signOut(hub) { model.load(URL(string: hub.homeURL)) }
+        } label: {
+            Label("Sign out of \(hub.name)", systemImage: "rectangle.portrait.and.arrow.right")
+        }
     }
 
     /// Drops the button in the corner nearest to where the drag ended.
