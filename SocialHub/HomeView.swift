@@ -8,6 +8,7 @@ struct HomeView: View {
     @State private var showAddHub = false
     @State private var showMegaPost = false
     @State private var hubToRemove: Hub?
+    @AppStorage(HubOpenPreference.key) private var openInNativeApps = false
 
     private let columns = [GridItem(.flexible(), spacing: 18), GridItem(.flexible(), spacing: 18)]
 
@@ -18,7 +19,7 @@ struct HomeView: View {
                 LazyVGrid(columns: columns, spacing: 18) {
                     ForEach(store.hubs) { hub in
                         HubTile(hub: hub, status: store.status(for: hub)) {
-                            openHub = hub
+                            open(hub)
                         } menu: {
                             tileMenu(for: hub)
                         }
@@ -83,7 +84,10 @@ struct HomeView: View {
 
     @ViewBuilder
     private func tileMenu(for hub: Hub) -> some View {
-        Button { openHub = hub } label: { Label("Open", systemImage: "arrow.up.forward.app") }
+        Button { openHub = hub } label: { Label("Open in Social Hub", systemImage: "square.grid.2x2") }
+        if !hub.isCustom {
+            Button { openNativeApp(hub) } label: { Label("Open \(hub.name) app", systemImage: "arrow.up.forward.app") }
+        }
         if let url = URL(string: hub.homeURL) {
             Button { UIApplication.shared.open(url) } label: { Label("Open in Safari", systemImage: "safari") }
         }
@@ -101,6 +105,26 @@ struct HomeView: View {
         Button(role: .destructive) { hubToRemove = hub } label: { Label("Remove Hub", systemImage: "trash") }
     }
 
+    /// Opens a hub the way the person chose in Settings: inside Social Hub, or in the
+    /// platform's own app when it is installed (falling back to Social Hub otherwise).
+    private func open(_ hub: Hub) {
+        guard openInNativeApps, !hub.isCustom, let url = hub.appLinkURL else {
+            openHub = hub
+            return
+        }
+        UIApplication.shared.open(url, options: [.universalLinksOnly: true]) { opened in
+            if !opened { openHub = hub }
+        }
+    }
+
+    /// Opens the platform's app; if it isn't installed, the website opens in Safari.
+    private func openNativeApp(_ hub: Hub) {
+        guard let url = hub.appLinkURL else { return }
+        UIApplication.shared.open(url, options: [.universalLinksOnly: true]) { opened in
+            if !opened { UIApplication.shared.open(url) }
+        }
+    }
+
     /// Sheets get the shared objects and the wellbeing locks explicitly.
     private func presented<V: View>(_ view: V) -> some View {
         view
@@ -110,6 +134,10 @@ struct HomeView: View {
             .preferredColorScheme(.dark)
             .tint(Color.hubAccent)
     }
+}
+
+enum HubOpenPreference {
+    static let key = "socialhub.openInNativeApps"
 }
 
 struct HubTile<MenuContent: View>: View {

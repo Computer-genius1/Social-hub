@@ -64,6 +64,18 @@ struct Hub: Codable, Identifiable, Hashable {
         return domains
     }
 
+    /// Universal link that opens the platform's own iPhone app when it is installed.
+    var appLinkURL: URL? {
+        switch id {
+        case "youtube": return URL(string: "https://www.youtube.com/")
+        case "facebook": return URL(string: "https://www.facebook.com/")
+        case "discord": return URL(string: "https://discord.com/channels/@me")
+        case "twitch": return URL(string: "https://www.twitch.tv/")
+        case "snapchat": return URL(string: "https://www.snapchat.com/")
+        default: return URL(string: homeURL)
+        }
+    }
+
     static func custom(name: String, url: URL) -> Hub {
         Hub(id: "custom-\(UUID().uuidString)",
             name: name,

@@ -18,6 +18,7 @@ struct MegaPostView: View {
     @State private var posted: [String: Bool] = [:]
     @State private var didLoadSelection = false
     @State private var showCopied = false
+    @State private var composerReloads = 0
     @FocusState private var editorFocused: Bool
 
     private var trimmedDraft: String { draft.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -106,7 +107,7 @@ struct MegaPostView: View {
 
                     HubCard("How it works") {
                         Label("Social Hub opens each hub's composer one after another.", systemImage: "rectangle.stack")
-                        Label("Your post is filled in where the site allows it, and copied so you can paste it everywhere else.", systemImage: "doc.on.clipboard")
+                        Label("X, Threads, LinkedIn, Bluesky and Reddit open with your post filled in. On the others, tap the post box and Social Hub types it in for you.", systemImage: "text.badge.checkmark")
                         Label("You check it and tap the site's own Post button, so nothing is sent without you.", systemImage: "hand.tap")
                     }
                     .font(.subheadline)
@@ -211,14 +212,18 @@ struct MegaPostView: View {
                 Image(systemName: hub.prefillsText ? "text.badge.checkmark" : "doc.on.clipboard")
                     .foregroundStyle(Color.hubAccent)
                 Text(hub.prefillsText
-                     ? "Your post is filled in. Sign in if asked, check it, then tap Post."
-                     : "Your post is copied. Sign in if asked, open the composer, paste, then tap Post.")
+                     ? "Your post is filled in. Check it, then tap the site's Post button."
+                     : "Open the site's composer and tap the post box: Social Hub types your post in (or use the Insert button below). Then tap Post.")
                     .font(.footnote)
                     .foregroundStyle(.white.opacity(0.9))
                 Spacer(minLength: 0)
-                Button(showCopied ? "Copied" : "Copy") {
-                    UIPasteboard.general.string = trimmedDraft
-                    showCopied = true
+                VStack(alignment: .trailing, spacing: 8) {
+                    Button(showCopied ? "Copied" : "Copy") {
+                        UIPasteboard.general.string = trimmedDraft
+                        showCopied = true
+                    }
+                    Button("Reload") { composerReloads += 1 }
+                        .accessibilityHint("Reopens the composer, for example after you sign in")
                 }
                 .font(.footnote.weight(.semibold))
             }
@@ -226,8 +231,9 @@ struct MegaPostView: View {
             .background(RoundedRectangle(cornerRadius: 14).fill(Color.hubCard))
             .padding(12)
 
-            HubWebPane(hub: hub, url: hub.composeURL(for: trimmedDraft))
-                .id(hub.id)
+            HubWebPane(hub: hub, url: hub.composeURL(for: trimmedDraft),
+                       autoFillText: hub.prefillsText ? nil : trimmedDraft)
+                .id("\(hub.id)-\(composerReloads)")
 
             Button {
                 advance(from: index, didPost: true)
@@ -244,6 +250,7 @@ struct MegaPostView: View {
     private func advance(from index: Int, didPost: Bool) {
         posted[queue[index].id] = didPost
         showCopied = false
+        composerReloads = 0
         UIPasteboard.general.string = trimmedDraft
         phase = index + 1 < queue.count ? .posting(index + 1) : .done
         store.refreshConnections()

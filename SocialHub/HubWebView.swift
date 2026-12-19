@@ -17,8 +17,12 @@ final class WebViewModel: NSObject, ObservableObject, WKNavigationDelegate, WKUI
     var onURLChange: ((URL) -> Void)?
     private var observations: [NSKeyValueObservation] = []
 
-    init(desktopMode: Bool) {
+    init(desktopMode: Bool, autoFillText: String? = nil) {
         let configuration = WKWebViewConfiguration()
+        if let autoFillText, let script = Self.autoFillScript(for: autoFillText) {
+            configuration.userContentController.addUserScript(
+                WKUserScript(source: script, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
+        }
         configuration.websiteDataStore = .default()
         configuration.allowsInlineMediaPlayback = true
         configuration.defaultWebpagePreferences.preferredContentMode = desktopMode ? .desktop : .mobile
@@ -51,6 +55,55 @@ final class WebViewModel: NSObject, ObservableObject, WKNavigationDelegate, WKUI
                 }
             },
         ]
+    }
+
+    /// Mega Post helper for sites that can't be pre-filled by URL: the first time the
+    /// person taps an empty post box (a textarea or rich-text editor, never a plain
+    /// input such as search or login), the post is typed into it.
+    private static func autoFillScript(for text: String) -> String? {
+        guard let data = try? JSONEncoder().encode(text), let literal = String(data: data, encoding: .utf8) else { return nil }
+        return """
+        (function () {
+          if (window.__socialHubFill) { return; }
+          var text = \(literal);
+          var filled = false;
+          function isPostBox(el) {
+            return !!el && (el.tagName === 'TEXTAREA' || el.isContentEditable === true);
+          }
+          function currentText(el) {
+            return ((el.tagName === 'TEXTAREA' ? el.value : el.innerText) || '').trim();
+          }
+          function insert(el) {
+            el.focus();
+            var ok = false;
+            try { ok = document.execCommand('insertText', false, text); } catch (e) {}
+            if (!ok && el.tagName === 'TEXTAREA') {
+              var setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set;
+              setter.call(el, text);
+              el.dispatchEvent(new Event('input', { bubbles: true }));
+              ok = true;
+            }
+            if (ok) { filled = true; }
+            return ok;
+          }
+          document.addEventListener('focusin', function (event) {
+            var el = event.target;
+            if (filled || !isPostBox(el) || currentText(el).length > 0) { return; }
+            setTimeout(function () { if (!filled) { insert(el); } }, 60);
+          }, true);
+          window.__socialHubFill = function () {
+            var el = document.activeElement;
+            if (isPostBox(el)) { return insert(el); }
+            return false;
+          };
+        })();
+        """
+    }
+
+    /// Types the Mega Post text into the focused post box. Returns whether it worked.
+    func insertPostText() async -> Bool {
+        let result = try? await webView.evaluateJavaScript("window.__socialHubFill ? window.__socialHubFill() : false")
+        return (result as? Bool) ?? false
     }
 
     func loadIfNeeded(_ url: URL?) {
@@ -98,13 +151,16 @@ struct WebViewContainer: UIViewRepresentable {
 struct HubWebPane: View {
     let hub: Hub
     let url: URL?
+    let autoFillText: String?
     @EnvironmentObject private var store: HubStore
     @StateObject private var model: WebViewModel
+    @State private var insertFailed = false
 
-    init(hub: Hub, url: URL? = nil) {
+    init(hub: Hub, url: URL? = nil, autoFillText: String? = nil) {
         self.hub = hub
         self.url = url
-        _model = StateObject(wrappedValue: WebViewModel(desktopMode: hub.desktopMode))
+        self.autoFillText = autoFillText
+        _model = StateObject(wrappedValue: WebViewModel(desktopMode: hub.desktopMode, autoFillText: autoFillText))
     }
 
     var body: some View {
@@ -128,6 +184,14 @@ struct HubWebPane: View {
                     Image(systemName: model.isLoading ? "xmark" : "arrow.clockwise")
                 }
                 Spacer()
+                if autoFillText != nil {
+                    Button {
+                        Task { insertFailed = !(await model.insertPostText()) }
+                    } label: {
+                        Image(systemName: "text.insert")
+                    }
+                    .accessibilityLabel("Insert post text")
+                }
                 Button { model.load(URL(string: hub.homeURL)) } label: { Image(systemName: "house") }
                 Menu {
                     if let current = model.currentURL {
@@ -152,6 +216,11 @@ struct HubWebPane: View {
             .padding(.horizontal, 22)
             .padding(.vertical, 12)
             .background(Color.hubCard)
+        }
+        .alert("Tap the post box first", isPresented: $insertFailed) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("Tap the box where you'd write a post, then tap Insert again. You can also long-press the box and choose Paste.")
         }
         .onAppear {
             let store = self.store

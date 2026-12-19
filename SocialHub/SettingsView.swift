@@ -19,6 +19,8 @@ struct SettingsView: View {
     @State private var confirmSignOutAll = false
     @State private var confirmRemovePasscode = false
     @State private var loaded = false
+    @State private var openInNativeApps = false
+    @AppStorage(HubOpenPreference.key) private var savedOpenInNativeApps = false
     @FocusState private var limitFocused: Bool
 
     /// Wellbeing and parental settings can only be changed with the parental passcode.
@@ -41,6 +43,7 @@ struct SettingsView: View {
             ScrollView {
                 VStack(spacing: 20) {
                     if protectedLocked { parentGate }
+                    hubs
                     digitalWellbeing
                     wellness
                     parentalControls
@@ -114,6 +117,21 @@ struct SettingsView: View {
                 Text("That passcode isn't right.").font(.footnote).foregroundStyle(.red)
             }
         }
+    }
+
+    private var hubs: some View {
+        HubCard("Hubs") {
+            Toggle(isOn: $openInNativeApps) {
+                Text("Open in installed apps").foregroundStyle(.white)
+            }
+            Text(openInNativeApps
+                 ? "Tapping a tile opens the platform's iPhone app if you have it, or its website in Social Hub if you don't. Time spent in other apps doesn't count toward your time limit."
+                 : "Tapping a tile opens the platform's website inside Social Hub, where you stay signed in. Turn this on to use the platforms' own apps when they're installed.")
+                .font(.subheadline)
+                .foregroundStyle(.white.opacity(0.65))
+        }
+        .disabled(protectedLocked)
+        .opacity(protectedLocked ? 0.5 : 1)
     }
 
     private var digitalWellbeing: some View {
@@ -235,6 +253,7 @@ struct SettingsView: View {
         bedtimeStart = Self.date(fromMinutes: wellbeing.bedtimeStart)
         bedtimeEnd = Self.date(fromMinutes: wellbeing.bedtimeEnd)
         passcodeLock = wellbeing.passcodeLockEnabled
+        openInNativeApps = savedOpenInNativeApps
     }
 
     private func save() {
@@ -250,6 +269,9 @@ struct SettingsView: View {
         if passcodeLock && !wellbeing.passcodeLockEnabled && !wellbeing.deviceAuthAvailable {
             errorMessage = "To use Passcode Lock, first turn on Face ID, Touch ID or a passcode in the iPhone Settings app."
             return
+        }
+        if !protectedLocked {
+            savedOpenInNativeApps = openInNativeApps
         }
         if !protectedLocked && newPasscode.count == 4 {
             wellbeing.setParentalPasscode(newPasscode)
