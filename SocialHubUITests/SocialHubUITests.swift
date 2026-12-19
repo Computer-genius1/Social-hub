@@ -76,5 +76,12 @@ final class SocialHubUITests: XCTestCase {
         let gone = expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: close)
         wait(for: [gone], timeout: 10)
         XCTAssertTrue(element("hub-youtube").isHittable)
+
+        // Reopening uses the kept-alive web view; it must open and close the same way.
+        element("hub-youtube").tap()
+        XCTAssertTrue(close.waitForExistence(timeout: 10))
+        close.tap()
+        let goneAgain = expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: close)
+        wait(for: [goneAgain], timeout: 10)
     }
 }
