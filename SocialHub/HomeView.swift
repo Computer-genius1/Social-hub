@@ -129,10 +129,10 @@ struct HomeView: View {
     /// Sheets get the shared objects and the wellbeing locks explicitly.
     private func presented<V: View>(_ view: V) -> some View {
         view
+            .modifier(WellbeingGuard())
             .environmentObject(store)
             .environmentObject(wellbeing)
             .environmentObject(accounts)
-            .modifier(WellbeingGuard())
             .preferredColorScheme(.dark)
             .tint(Color.hubAccent)
     }

@@ -9,11 +9,13 @@ struct SocialHubApp: App {
 
     var body: some Scene {
         WindowGroup {
+            // WellbeingGuard reads the environment objects, so it must sit inside
+            // (before) the .environmentObject modifiers that provide them.
             HomeView()
+                .modifier(WellbeingGuard())
                 .environmentObject(store)
                 .environmentObject(wellbeing)
                 .environmentObject(accounts)
-                .modifier(WellbeingGuard())
                 .preferredColorScheme(.dark)
                 .tint(Color.hubAccent)
                 .onChange(of: scenePhase) { phase in
