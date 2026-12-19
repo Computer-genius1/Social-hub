@@ -1,5 +1,12 @@
 import SwiftUI
 
+extension View {
+    /// Keeps forms and lists a comfortable reading width on iPad, centred.
+    func readableWidth(_ maxWidth: CGFloat = 720) -> some View {
+        frame(maxWidth: maxWidth).frame(maxWidth: .infinity)
+    }
+}
+
 extension Color {
     init(hex: String) {
         let cleaned = hex.trimmingCharacters(in: CharacterSet(charactersIn: "#"))

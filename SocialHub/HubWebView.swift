@@ -61,11 +61,13 @@ final class WebViewModel: NSObject, ObservableObject, WKNavigationDelegate, WKUI
         }
         configuration.websiteDataStore = .default()
         configuration.allowsInlineMediaPlayback = true
-        configuration.defaultWebpagePreferences.preferredContentMode = desktopMode ? .desktop : .mobile
+        // iPad gets full websites, like Safari on iPad; iPhone gets mobile sites unless a hub needs desktop.
+        let desktop = desktopMode || UIDevice.current.userInterfaceIdiom == .pad
+        configuration.defaultWebpagePreferences.preferredContentMode = desktop ? .desktop : .mobile
         webView = WKWebView(frame: .zero, configuration: configuration)
         super.init()
         proxy.target = self
-        webView.customUserAgent = desktopMode ? desktopUserAgent : mobileUserAgent
+        webView.customUserAgent = desktop ? desktopUserAgent : mobileUserAgent
         webView.allowsBackForwardNavigationGestures = true
         webView.isOpaque = false
         webView.backgroundColor = UIColor(Color.hubBackground)

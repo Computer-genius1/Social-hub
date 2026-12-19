@@ -55,12 +55,14 @@ struct SettingsView: View {
                 }
                 .padding(.horizontal, 20)
                 .padding(.vertical, 12)
+                .readableWidth()
             }
             .scrollDismissesKeyboard(.interactively)
 
             Button("Save Settings", action: save)
                 .buttonStyle(PrimaryCapsuleButtonStyle())
                 .padding(.horizontal, 20)
+                .readableWidth()
                 .padding(.vertical, 12)
         }
         .background(Color.hubBackground.ignoresSafeArea())

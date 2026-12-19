@@ -11,7 +11,14 @@ struct HomeView: View {
     @State private var hubToRemove: Hub?
     @AppStorage(HubOpenPreference.key) private var openInNativeApps = false
 
-    private let columns = [GridItem(.flexible(), spacing: 18), GridItem(.flexible(), spacing: 18)]
+    @Environment(\.horizontalSizeClass) private var sizeClass
+
+    /// Two tiles across on iPhone; as many as fit on iPad (3–5 depending on width).
+    private var columns: [GridItem] {
+        sizeClass == .regular
+            ? [GridItem(.adaptive(minimum: 210, maximum: 300), spacing: 22)]
+            : [GridItem(.flexible(), spacing: 18), GridItem(.flexible(), spacing: 18)]
+    }
 
     var body: some View {
         VStack(spacing: 0) {

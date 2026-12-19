@@ -115,6 +115,7 @@ struct MegaPostView: View {
                 }
                 .padding(.horizontal, 20)
                 .padding(.bottom, 20)
+                .readableWidth()
             }
             .scrollDismissesKeyboard(.interactively)
 
@@ -476,6 +477,7 @@ struct MegaPostView: View {
                     ForEach(postHubs) { hub in resultRow(hub) }
                 }
                 .padding(.horizontal, 20)
+                .readableWidth()
             }
 
             VStack(spacing: 12) {

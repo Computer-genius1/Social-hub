@@ -3,6 +3,7 @@
 Native SwiftUI version of the Social Hub Android app: all your social networks in one app, plus **Mega Post** to post the same thing to all of them in one go.
 
 ## Features
+- **iPhone and iPad** in one app. On iPad the hub grid fits more tiles across, every orientation and Split View work, and hubs load the full websites (like Safari on iPad).
 - **Hub grid**: YouTube, TikTok, Instagram, Twitter / X, Facebook, Discord and Reddit tiles by default, each showing **CONNECTED** once you're signed in. Tap a tile to use that network inside Social Hub. Sign-ins are kept on the device, so you stay logged in.
 - **Opening hubs**: by default a tile opens the platform's website inside Social Hub. Turn on **Settings → Hubs → Open in installed apps** to open the platform's own iPhone app when it's installed (Social Hub falls back to the website when it isn't).
 - **Full-screen hubs**: a hub fills the whole screen. The only control is a floating **✕** in the bottom-right corner: tap it to close, hold it for Back, Forward, Reload, Home, Open in Safari, Copy link and Sign out, or drag it to any corner (it remembers where you put it).
@@ -24,7 +25,7 @@ Native SwiftUI version of the Social Hub Android app: all your social networks i
 2. From the repository root, run `xcodegen generate`.
 3. Open `SocialHub.xcodeproj`, choose your team under Signing & Capabilities, pick an iPhone or simulator, and run.
 
-Minimum target: iOS 16.
+Minimum target: iOS 16 (iPhone and iPad).
 
 ## Test on your iPhone (IPA from GitHub Actions)
 Every push to `main` runs **iOS IPA** (`.github/workflows/ios-ipa.yml`); you can also start it from the Actions tab with **Run workflow**. Open the finished run and download the artifact under **Artifacts** (GitHub delivers it as a .zip; unzip it to get the .ipa).
