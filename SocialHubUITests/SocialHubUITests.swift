@@ -135,12 +135,11 @@ final class SocialHubUITests: XCTestCase {
         dismissKeyboardTip()
         editor.typeText("Sunrise hike done before breakfast.")
         dismissKeyboardTip()
-        sleep(1)
-        snap("5-mega-post")
-        // Close the keyboard, then scroll to the hub list.
+        // Close the keyboard so the screenshot shows the whole screen.
         XCTAssertTrue(element("editor-done").exists)
         element("editor-done").tap()
         sleep(1)
+        snap("5-mega-post")
         app.swipeUp()
         sleep(1)
         snap("6-mega-post-destinations")

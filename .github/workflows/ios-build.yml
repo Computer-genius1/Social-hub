@@ -6,9 +6,9 @@ name: iOS Build Check
 on:
   push:
     branches: [main]
-    paths-ignore: ['**.md', 'docs/**']
+    paths-ignore: ['**.md', 'docs/**', 'AppStore/**']
   pull_request:
-    paths-ignore: ['**.md', 'docs/**']
+    paths-ignore: ['**.md', 'docs/**', 'AppStore/**']
   workflow_dispatch:
     inputs:
       ipad:

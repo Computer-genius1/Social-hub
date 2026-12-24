@@ -172,6 +172,20 @@ jobs:
             cp /tmp/socialhub-shots/*.png "build/screenshots/$name/" || true
             xcrun simctl shutdown "$DEVICE" || true
           done
+      # Full-size JPEG copies printed into the log too (App Store Connect accepts
+      # JPEG), so they can be collected without downloading the artifact.
+      - name: Print screenshots
+        run: |
+          for f in build/screenshots/*/*.png; do
+            [ -f "$f" ] || continue
+            dev=$(basename "$(dirname "$f")" | tr ' ' '-')
+            sips -s format jpeg -s formatOptions 92 "$f" --out "${f%.png}.jpg" >/dev/null
+            echo "SHOT-BEGIN $dev--$(basename "${f%.png}")"
+            base64 -i "${f%.png}.jpg" | tr -d '\n' | fold -w 8000
+            echo
+            echo "SHOT-END"
+          done
+
       - name: Upload screenshots
         uses: actions/upload-artifact@v4
         with:
