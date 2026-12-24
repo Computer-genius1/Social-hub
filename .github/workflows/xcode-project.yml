@@ -1,0 +1,38 @@
+name: Xcode project
+
+# Makes a ready-to-open Xcode project (SocialHub-Xcode.zip): unzip it and
+# double-click SocialHub.xcodeproj. No Homebrew or XcodeGen needed on your Mac.
+# Runs only when started by hand: Actions → Xcode project → Run workflow.
+
+on:
+  workflow_dispatch:
+
+jobs:
+  project:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate Xcode project
+        run: xcodegen generate
+      - name: Zip
+        run: |
+          mkdir -p build
+          zip -qr build/SocialHub-Xcode.zip . \
+            -x '.git/*' 'build/*' 'AppStore/screenshots/*' '.github/*'
+          ls -lh build/SocialHub-Xcode.zip
+      - name: Upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: SocialHub-Xcode-${{ github.run_number }}
+          path: build/SocialHub-Xcode.zip
+          retention-days: 30
+      # Also printed into the log so it can be collected without the artifact.
+      - name: Print zip
+        run: |
+          echo "ZIP-BEGIN"
+          base64 -i build/SocialHub-Xcode.zip | tr -d '\n' | fold -w 8000
+          echo
+          echo "ZIP-END"
