@@ -624,6 +624,9 @@ struct HubBrowserView: View {
     @State private var dragOffset: CGSize = .zero
     @State private var containerSize: CGSize = .zero
     @State private var showTip = false
+    /// The small top-right "open in Safari" button shows for a few seconds after
+    /// opening, then fades so it doesn't cover the site's own top-right buttons.
+    @State private var showExternalButton = true
 
     enum Corner: String, CaseIterable {
         case topLeading, topTrailing, bottomLeading, bottomTrailing
@@ -670,7 +673,7 @@ struct HubBrowserView: View {
 
                 // Small "open in Safari" button, top right, as on Android (moves left if
                 // the close button has been dragged to the top-right corner).
-                if let current = model.currentURL {
+                if showExternalButton, let current = model.currentURL {
                     Button { UIApplication.shared.open(current) } label: {
                         Image(systemName: "square.and.arrow.up")
                             .font(.system(size: 15, weight: .semibold))
@@ -685,6 +688,7 @@ struct HubBrowserView: View {
                            alignment: corner == .topTrailing ? .topLeading : .topTrailing)
                     .padding(.top, 8)
                     .padding(.horizontal, 8)
+                    .transition(.opacity)
                 }
 
                 closeButton
@@ -720,6 +724,9 @@ struct HubBrowserView: View {
             model.loadIfNeeded(URL(string: hub.homeURL))
             model.enablePullToRefresh()
             model.resume()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
+                withAnimation(.easeOut(duration: 0.4)) { showExternalButton = false }
+            }
             if tipsShown < 2 {
                 tipsShown += 1
                 withAnimation(.easeIn(duration: 0.3).delay(1)) { showTip = true }
