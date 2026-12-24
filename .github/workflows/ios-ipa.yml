@@ -13,9 +13,9 @@ name: iOS IPA
 #                                  (with your iPhone's UDID for development/ad-hoc)
 #   EXPORT_METHOD (optional)       development (default), ad-hoc or app-store
 
+# Runs only when started by hand (Actions → iOS IPA → Run workflow), to save
+# macOS build minutes.
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 concurrency:

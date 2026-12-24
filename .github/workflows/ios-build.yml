@@ -1,14 +1,29 @@
 name: iOS Build Check
 
+# macOS minutes are expensive, so: README-only changes don't build, a newer push
+# cancels a build still running, and the iPad tests run only when started by hand
+# (Actions → iOS Build Check → Run workflow → tick "Also run the iPad tests").
 on:
   push:
     branches: [main]
+    paths-ignore: ['**.md', 'docs/**']
   pull_request:
+    paths-ignore: ['**.md', 'docs/**']
   workflow_dispatch:
+    inputs:
+      ipad:
+        description: Also run the iPad tests
+        type: boolean
+        default: false
+
+concurrency:
+  group: ios-build-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   simulator-build:
     runs-on: macos-15
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - name: Install XcodeGen
@@ -75,6 +90,7 @@ jobs:
 
       # Same UI tests on an iPad simulator (the app is universal).
       - name: UI tests (iPad)
+        if: github.event_name == 'workflow_dispatch' && inputs.ipad
         run: |
           set -o pipefail
           IPAD=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | contains("iOS")) | .value[] | select(.name | startswith("iPad"))][0].udid')
