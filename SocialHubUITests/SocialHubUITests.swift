@@ -100,6 +100,13 @@ final class SocialHubUITests: XCTestCase {
             .write(to: dir.appendingPathComponent("\(device)-\(name).png"))
     }
 
+    /// iOS shows a one-time "slide to type" tip over the keyboard on a fresh
+    /// simulator; close it so it doesn't cover the screen.
+    private func dismissKeyboardTip() {
+        let continueButton = app.buttons["Continue"]
+        if continueButton.waitForExistence(timeout: 2) { continueButton.tap() }
+    }
+
     func testCaptureScreens() {
         XCTAssertTrue(element("hub-youtube").waitForExistence(timeout: 10))
         sleep(1)
@@ -125,17 +132,24 @@ final class SocialHubUITests: XCTestCase {
         let editor = app.textViews.firstMatch
         XCTAssertTrue(editor.waitForExistence(timeout: 5))
         editor.tap()
+        dismissKeyboardTip()
         editor.typeText("Sunrise hike done before breakfast.")
+        dismissKeyboardTip()
         sleep(1)
         snap("5-mega-post")
+        // Close the keyboard, then scroll to the hub list.
+        XCTAssertTrue(element("editor-done").exists)
+        element("editor-done").tap()
+        sleep(1)
         app.swipeUp()
         sleep(1)
         snap("6-mega-post-destinations")
         app.buttons["Close"].firstMatch.tap()
 
+        // YouTube, because some sites (Reddit) block the data-centre machines CI runs on.
         app.swipeDown()
-        XCTAssertTrue(element("hub-reddit").waitForExistence(timeout: 5))
-        element("hub-reddit").tap()
+        XCTAssertTrue(element("hub-youtube").waitForExistence(timeout: 5))
+        element("hub-youtube").tap()
         XCTAssertTrue(element("browser-close").waitForExistence(timeout: 10))
         sleep(6)
         snap("7-browser")

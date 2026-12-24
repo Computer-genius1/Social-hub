@@ -57,6 +57,8 @@ jobs:
           echo "Using simulator $DEVICE"
           xcrun simctl boot "$DEVICE"
           xcrun simctl bootstatus "$DEVICE" -b
+          # Skip iOS's one-time keyboard tip so it doesn't cover screenshots.
+          xcrun simctl spawn "$DEVICE" defaults write com.apple.Preferences DidShowContinuousPathIntroduction -bool true || true
           xcrun simctl install "$DEVICE" build/DerivedData/Build/Products/Debug-iphonesimulator/SocialHub.app
           rm -f ~/Library/Logs/DiagnosticReports/SocialHub* || true
           xcrun simctl launch --terminate-running-process "$DEVICE" com.computergenius.socialhub
@@ -97,6 +99,7 @@ jobs:
           echo "Using iPad simulator $IPAD"
           xcrun simctl boot "$IPAD" || true
           xcrun simctl bootstatus "$IPAD" -b
+          xcrun simctl spawn "$IPAD" defaults write com.apple.Preferences DidShowContinuousPathIntroduction -bool true || true
           xcodebuild \
             -project SocialHub.xcodeproj \
             -scheme SocialHub \

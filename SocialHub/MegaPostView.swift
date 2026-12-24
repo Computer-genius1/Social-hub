@@ -177,6 +177,13 @@ struct MegaPostView: View {
                 if let warning = lengthWarning {
                     Text(warning).foregroundStyle(Color.hubWarning)
                 }
+                // The keyboard covers the hub list, and a text box has no key to close it.
+                if editorFocused {
+                    Button("Done") { editorFocused = false }
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Color.hubAccent)
+                        .accessibilityIdentifier("editor-done")
+                }
             }
             .font(.caption)
             .foregroundStyle(.secondary)

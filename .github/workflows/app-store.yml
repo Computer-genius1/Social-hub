@@ -156,6 +156,7 @@ jobs:
             echo "== $name ($DEVICE)"
             xcrun simctl boot "$DEVICE" || true
             xcrun simctl bootstatus "$DEVICE" -b
+            xcrun simctl spawn "$DEVICE" defaults write com.apple.Preferences DidShowContinuousPathIntroduction -bool true || true
             # Clean status bar for store screenshots.
             xcrun simctl status_bar "$DEVICE" override --time "9:41" --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4 || true
             rm -rf /tmp/socialhub-shots
