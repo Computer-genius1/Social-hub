@@ -13,20 +13,28 @@ struct HomeView: View {
 
     @Environment(\.horizontalSizeClass) private var sizeClass
 
-    /// Two tiles across on iPhone; as many as fit on iPad (3–5 depending on width).
+    @State private var tilesAppeared = false
+
+    /// Two tiles across on iPhone; on iPad as many as fit (3 or 4 in portrait), like
+    /// the Android app on tablets.
     private var columns: [GridItem] {
         sizeClass == .regular
-            ? [GridItem(.adaptive(minimum: 210, maximum: 300), spacing: 22)]
-            : [GridItem(.flexible(), spacing: 18), GridItem(.flexible(), spacing: 18)]
+            ? [GridItem(.adaptive(minimum: 200), spacing: 14)]
+            : [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)]
+    }
+
+    /// Tiles fade and rise into place one after another, as on Android.
+    private func entrance(_ index: Int) -> Animation {
+        .easeOut(duration: 0.26).delay(min(Double(index) * 0.03, 0.24))
     }
 
     var body: some View {
         VStack(spacing: 0) {
             header
             ScrollView {
-                LazyVGrid(columns: columns, spacing: 18) {
-                    ForEach(store.hubs) { hub in
-                        HubTile(hub: hub, status: store.status(for: hub)) {
+                LazyVGrid(columns: columns, spacing: 14) {
+                    ForEach(Array(store.hubs.enumerated()), id: \.element.id) { index, hub in
+                        HubTile(hub: hub, status: store.status(for: hub), compact: sizeClass == .regular) {
                             open(hub)
                         } menu: {
                             tileMenu(for: hub)
@@ -41,22 +49,26 @@ struct HomeView: View {
                             UIImpactFeedbackGenerator(style: .medium).impactOccurred()
                             return true
                         }
+                        .opacity(tilesAppeared ? 1 : 0)
+                        .offset(y: tilesAppeared ? 0 : 20)
+                        .animation(entrance(index), value: tilesAppeared)
                     }
-                    ActionTile(title: "Add Hub", subtitle: nil, symbol: "plus", style: .dashed) {
+                    ActionTile(title: "Add Hub", subtitle: nil, symbol: "plus", style: .dashed, compact: sizeClass == .regular) {
                         showAddHub = true
                     }
                     .accessibilityIdentifier("add-hub")
-                    ActionTile(title: "Mega Post", subtitle: "POST EVERYWHERE", symbol: "paperplane.fill", style: .solid) {
+                    ActionTile(title: "Mega Post", subtitle: nil, symbol: "paperplane.fill", style: .solid, compact: sizeClass == .regular) {
                         showMegaPost = true
                     }
                     .accessibilityIdentifier("mega-post")
                 }
                 .padding(.horizontal, 20)
-                .padding(.top, 16)
+                .padding(.top, 8)
                 .padding(.bottom, 40)
             }
         }
         .background(Color.hubBackground.ignoresSafeArea())
+        .onAppear { tilesAppeared = true }
         .fullScreenCover(item: $openHub) { hub in
             presented(HubBrowserView(hub: hub))
         }
@@ -85,13 +97,13 @@ struct HomeView: View {
     private var header: some View {
         ZStack {
             Text("Social Hub")
-                .font(.system(size: 30, weight: .bold))
+                .font(.system(size: 24, weight: .bold))
                 .foregroundStyle(Color.hubTitle)
             HStack {
                 Spacer()
                 Button { showSettings = true } label: {
                     Image(systemName: "gearshape.fill")
-                        .font(.system(size: 26))
+                        .font(.system(size: 22))
                         .foregroundStyle(.white)
                         .frame(width: 44, height: 44)
                 }
@@ -165,6 +177,8 @@ enum HubOpenPreference {
 struct HubTile<MenuContent: View>: View {
     let hub: Hub
     let status: HubStatus
+    /// Shorter tiles on iPad, like the Android app on tablets.
+    var compact = false
     let onOpen: () -> Void
     @ViewBuilder let menu: () -> MenuContent
 
@@ -172,20 +186,24 @@ struct HubTile<MenuContent: View>: View {
 
     var body: some View {
         Button(action: onOpen) {
-            VStack(spacing: 10) {
-                HubGlyph(hub: hub, size: 84)
+            VStack(spacing: 0) {
+                HubGlyph(hub: hub, size: compact ? 60 : 72)
                 Text(hub.name)
-                    .font(.system(size: 22, weight: .semibold))
+                    .font(.system(size: 18, weight: .medium))
                     .foregroundStyle(foreground)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.center)
+                    .minimumScaleFactor(0.8)
+                    .padding(.top, 8)
+                    .padding(.horizontal, 4)
                 statusLabel
+                    .padding(.top, 3)
             }
             .padding(.horizontal, 10)
             .frame(maxWidth: .infinity)
-            .frame(height: 200)
+            .frame(height: compact ? 160 : 180)
             .background(
-                RoundedRectangle(cornerRadius: 34, style: .continuous)
+                RoundedRectangle(cornerRadius: 24, style: .continuous)
                     .fill(LinearGradient(colors: hub.gradient.map { Color(hex: $0) },
                                          startPoint: .topLeading, endPoint: .bottomTrailing))
                     .shadow(color: .black.opacity(0.35), radius: 8, y: 4)
@@ -197,30 +215,32 @@ struct HubTile<MenuContent: View>: View {
         .overlay(alignment: .topTrailing) {
             Menu(content: menu) {
                 Image(systemName: "chevron.down.circle")
-                    .font(.system(size: 26, weight: .medium))
+                    .font(.system(size: 22, weight: .medium))
                     .foregroundStyle(foreground.opacity(0.9))
-                    .frame(width: 46, height: 46)
-                    .background(Circle().fill(foreground.opacity(0.14)))
+                    .frame(width: 40, height: 40)
+                    .background(Circle().fill(foreground.opacity(0.13)))
+                    .contentShape(Circle())
             }
-            .padding(12)
+            .padding(8)
             .accessibilityLabel("\(hub.name) options")
         }
         .accessibilityElement(children: .contain)
     }
 
-    private var statusStyle: (text: String, color: Color) {
-        switch status {
-        case .connected: return ("CONNECTED", Color.hubConnected)
-        case .signedOut: return ("TAP TO SIGN IN", hub.darkForeground ? Color.black.opacity(0.7) : Color.hubWarning)
-        case .unknown: return (hub.isCustom ? "WEBSITE" : "TAP TO OPEN", foreground.opacity(0.7))
-        }
-    }
-
+    /// "● SIGNED IN" / "○ NOT SIGNED IN", hidden when sign-in can't be told (as on Android).
+    @ViewBuilder
     private var statusLabel: some View {
-        let style = statusStyle
-        return HStack(spacing: 6) {
-            Circle().fill(style.color).frame(width: 6, height: 6)
-            Text(style.text).font(.system(size: 13, weight: .bold)).tracking(1.6).foregroundStyle(style.color)
+        switch status {
+        case .connected:
+            Text("● SIGNED IN")
+                .font(.system(size: 10, weight: .black)).tracking(0.8)
+                .foregroundStyle(hub.darkForeground ? Color(hex: "1B5E20") : Color(hex: "7CFC9A"))
+        case .signedOut:
+            Text("○ NOT SIGNED IN")
+                .font(.system(size: 10, weight: .black)).tracking(0.8)
+                .foregroundStyle(foreground.opacity(0.87))
+        case .unknown:
+            EmptyView()
         }
     }
 }
@@ -239,34 +259,37 @@ struct ActionTile: View {
     let subtitle: String?
     let symbol: String
     let style: Style
+    var compact = false
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            VStack(spacing: 14) {
+            VStack(spacing: 12) {
                 Image(systemName: symbol)
-                    .font(.system(size: style == .dashed ? 52 : 40, weight: .heavy))
-                    .foregroundStyle(style == .dashed ? Color(hex: "AED581") : .white)
+                    .font(.system(size: 40, weight: .heavy))
+                    .foregroundStyle(style == .dashed ? Color(hex: "8BC34A") : .white)
+                    .frame(height: 48)
                 Text(title)
-                    .font(.system(size: 22, weight: style == .dashed ? .regular : .semibold))
-                    .foregroundStyle(style == .dashed ? Color.white.opacity(0.75) : .white)
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundStyle(style == .dashed ? Color.white.opacity(0.53) : .white)
                 if let subtitle {
-                    Text(subtitle).font(.system(size: 12, weight: .bold)).tracking(1.6)
+                    Text(subtitle).font(.system(size: 11, weight: .bold)).tracking(1.2)
                         .foregroundStyle(Color.hubAccent)
                 }
             }
             .frame(maxWidth: .infinity)
-            .frame(height: 200)
+            .frame(height: compact ? 160 : 180)
             .background {
-                let shape = RoundedRectangle(cornerRadius: 34, style: .continuous)
+                // Same look as the Android app's Add Hub and Mega Post tiles.
+                let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
                 if style == .dashed {
-                    shape.fill(Color(hex: "38373D"))
-                        .overlay(shape.strokeBorder(Color.white.opacity(0.35),
-                                                    style: StrokeStyle(lineWidth: 2.5, dash: [12, 8])))
+                    shape.fill(Color.white.opacity(0.13))
+                        .overlay(shape.strokeBorder(Color.white.opacity(0.27),
+                                                    style: StrokeStyle(lineWidth: 2, dash: [8, 8])))
                 } else {
-                    shape.fill(LinearGradient(colors: [Color(hex: "3C3B42"), Color(hex: "26252A")],
+                    shape.fill(LinearGradient(colors: [Color(hex: "424242"), Color(hex: "212121")],
                                               startPoint: .topLeading, endPoint: .bottomTrailing))
-                        .shadow(color: .black.opacity(0.35), radius: 8, y: 4)
+                        .shadow(color: .black.opacity(0.3), radius: 4, y: 2)
                 }
             }
         }
@@ -301,12 +324,20 @@ struct HubGlyph: View {
                         .offset(y: size * 0.04)
                 }
             case .logo:
-                Image("logo-\(hub.glyph)")
-                    .renderingMode(.template)
-                    .resizable()
-                    .scaledToFit()
-                    .foregroundStyle(foreground)
-                    .padding(size * 0.06)
+                if hub.glyph == "tiktok" {
+                    // TikTok in its own colours (white with cyan and red edges), as on Android.
+                    Image("logo-tiktok-color")
+                        .resizable()
+                        .scaledToFit()
+                        .padding(size * 0.06)
+                } else {
+                    Image("logo-\(hub.glyph)")
+                        .renderingMode(.template)
+                        .resizable()
+                        .scaledToFit()
+                        .foregroundStyle(foreground)
+                        .padding(size * 0.06)
+                }
             case .square:
                 ZStack {
                     RoundedRectangle(cornerRadius: size * 0.22, style: .continuous).fill(foreground)

@@ -28,6 +28,8 @@ extension Color {
 
 /// Big purple capsule button used for primary actions (matches "Save Settings").
 struct PrimaryCapsuleButtonStyle: ButtonStyle {
+    /// nil draws a capsule; a number draws a rounded rectangle (Android's dialog buttons).
+    var cornerRadius: CGFloat? = nil
     @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
@@ -36,7 +38,10 @@ struct PrimaryCapsuleButtonStyle: ButtonStyle {
             .foregroundStyle(Color.black.opacity(0.85))
             .frame(maxWidth: .infinity)
             .padding(.vertical, 18)
-            .background(Capsule().fill(Color.hubAccent.opacity(isEnabled ? 1 : 0.35)))
+            .background(
+                RoundedRectangle(cornerRadius: cornerRadius ?? 100, style: .continuous)
+                    .fill(Color.hubAccent.opacity(isEnabled ? 1 : 0.35))
+            )
             .scaleEffect(configuration.isPressed ? 0.97 : 1)
             .animation(.easeOut(duration: 0.15), value: configuration.isPressed)
     }
@@ -55,12 +60,12 @@ struct HubCard<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             if let title {
-                Text(title).font(.title3.weight(.semibold)).foregroundStyle(.white)
+                Text(title).font(.system(size: 17, weight: .semibold)).foregroundStyle(.white)
             }
             content
         }
         .padding(20)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Color.hubCard))
+        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color.hubCard))
     }
 }

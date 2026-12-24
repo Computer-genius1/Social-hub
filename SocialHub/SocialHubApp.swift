@@ -6,6 +6,8 @@ struct SocialHubApp: App {
     @StateObject private var wellbeing = WellbeingManager()
     @StateObject private var accounts = DirectAccounts()
     @Environment(\.scenePhase) private var scenePhase
+    @State private var showSplash = !AppLaunch.isUITesting
+    @State private var showWelcome = false
 
     init() {
         if ProcessInfo.processInfo.arguments.contains("-ui-testing") {
@@ -20,13 +22,25 @@ struct SocialHubApp: App {
 
     var body: some Scene {
         WindowGroup {
-            // WellbeingGuard reads the environment objects, so it must sit inside
-            // (before) the .environmentObject modifiers that provide them.
-            HomeView()
-                .modifier(WellbeingGuard())
-                .environmentObject(store)
-                .environmentObject(wellbeing)
-                .environmentObject(accounts)
+            ZStack {
+                // WellbeingGuard reads the environment objects, so it must sit inside
+                // (before) the .environmentObject modifiers that provide them.
+                HomeView()
+                    .modifier(WellbeingGuard())
+                    .environmentObject(store)
+                    .environmentObject(wellbeing)
+                    .environmentObject(accounts)
+
+                if showSplash {
+                    AuroraSplash {
+                        withAnimation(.easeOut(duration: 0.2)) { showSplash = false }
+                        if AppLaunch.shouldShowWelcome && wellbeing.lock == nil { showWelcome = true }
+                    }
+                    .transition(.opacity)
+                    .zIndex(1)
+                }
+            }
+                .sheet(isPresented: $showWelcome) { WelcomeView() }
                 .preferredColorScheme(.dark)
                 .tint(Color.hubAccent)
                 .task {

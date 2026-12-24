@@ -32,10 +32,10 @@ struct SettingsView: View {
         VStack(spacing: 0) {
             HStack(spacing: 28) {
                 Button { dismiss() } label: {
-                    Image(systemName: "xmark").font(.system(size: 24, weight: .regular))
+                    Image(systemName: "xmark").font(.system(size: 20, weight: .regular))
                 }
                 .accessibilityLabel("Close")
-                Text("Settings").font(.system(size: 32, weight: .regular))
+                Text("Settings").font(.system(size: 24, weight: .regular))
                 Spacer()
             }
             .foregroundStyle(.white)
@@ -44,13 +44,14 @@ struct SettingsView: View {
 
             ScrollView {
                 VStack(spacing: 20) {
+                    // Same order as the Android app, then the iPhone-only settings.
                     if protectedLocked { parentGate }
-                    hubs
-                    oneTapPosting
                     digitalWellbeing
                     wellness
                     parentalControls
                     security
+                    hubs
+                    oneTapPosting
                     about
                 }
                 .padding(.horizontal, 20)
@@ -171,7 +172,7 @@ struct SettingsView: View {
     private var digitalWellbeing: some View {
         HubCard("Digital Wellbeing") {
             VStack(alignment: .leading, spacing: 8) {
-                OutlinedField(label: "App Time Limit (mins)", focused: limitFocused) {
+                OutlinedField(label: "Daily Time Limit (mins)", focused: limitFocused) {
                     TextField("0", text: $limitText)
                         .keyboardType(.numberPad)
                         .focused($limitFocused)
@@ -240,10 +241,8 @@ struct SettingsView: View {
                 Text("Bedtime Lock").foregroundStyle(.white)
             }
             if bedtimeLock {
-                DatePicker("Locks at", selection: $bedtimeStart, displayedComponents: .hourAndMinute)
-                    .foregroundStyle(.white)
-                DatePicker("Unlocks at", selection: $bedtimeEnd, displayedComponents: .hourAndMinute)
-                    .foregroundStyle(.white)
+                BedtimePill(title: "Closes at:", systemImage: "clock", time: $bedtimeStart)
+                BedtimePill(title: "Reopens at:", systemImage: "alarm", time: $bedtimeEnd)
             }
         }
         .disabled(protectedLocked)
@@ -326,6 +325,31 @@ struct SettingsView: View {
     private static func minutes(from date: Date) -> Int {
         let parts = Calendar.current.dateComponents([.hour, .minute], from: date)
         return (parts.hour ?? 0) * 60 + (parts.minute ?? 0)
+    }
+}
+
+/// "Closes at: 10:00 PM" pill, like the Android app's bedtime buttons. Tapping the
+/// time opens the iOS time picker.
+struct BedtimePill: View {
+    let title: String
+    let systemImage: String
+    @Binding var time: Date
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: systemImage)
+                .foregroundStyle(.white.opacity(0.75))
+                .frame(width: 24)
+            Spacer(minLength: 0)
+            Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(.white)
+            DatePicker(title, selection: $time, displayedComponents: .hourAndMinute)
+                .labelsHidden()
+                .colorScheme(.dark)
+            Spacer(minLength: 24)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 6)
+        .background(Capsule().fill(Color.white.opacity(0.12)))
     }
 }
 

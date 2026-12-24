@@ -90,6 +90,20 @@ jobs:
             test 2>&1 | tail -150
           xcrun simctl io "$IPAD" screenshot build/smoke/ipad.png || true
 
+      # Small copies of the screenshots the UI tests took, printed into the log so
+      # the screens can be reviewed without downloading artifacts.
+      - name: Print screenshots
+        if: always()
+        run: |
+          for f in /tmp/socialhub-shots/*.png; do
+            [ -f "$f" ] || continue
+            sips -s format jpeg -s formatOptions 55 -Z 900 "$f" --out "${f%.png}.jpg" >/dev/null
+            echo "SHOT-BEGIN $(basename "${f%.png}")"
+            base64 -i "${f%.png}.jpg" | tr -d '\n' | fold -w 4000
+            echo
+            echo "SHOT-END"
+          done
+
       - name: Upload UI test results
         if: failure()
         uses: actions/upload-artifact@v4

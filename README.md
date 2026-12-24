@@ -3,6 +3,7 @@
 Native SwiftUI version of the Social Hub Android app: all your social networks in one app, plus **Mega Post** to post the same thing to all of them in one go.
 
 ## Features
+- **Matches the Android app**: same app icon, Aurora launch splash, welcome screen, tile colours and logos (TikTok in colour), "● SIGNED IN / ○ NOT SIGNED IN" labels, purple close button, Mega Post rows and checkboxes, Settings order, and the "TIME FOR BED" screen. The design comes from the Android Social Hub app (Socialhub2).
 - **iPhone and iPad** in one app. On iPad the hub grid fits more tiles across, every orientation and Split View work, and hubs load the full websites (like Safari on iPad).
 - **Hub grid**: YouTube, TikTok, Instagram, Twitter / X, Facebook, Discord and Reddit tiles by default, each showing **CONNECTED** once you're signed in. Tap a tile to use that network inside Social Hub. Sign-ins are kept on the device, so you stay logged in.
 - **Opening hubs**: by default a tile opens the platform's website inside Social Hub. Turn on **Settings → Hubs → Open in installed apps** to open the platform's own iPhone app when it's installed (Social Hub falls back to the website when it isn't).

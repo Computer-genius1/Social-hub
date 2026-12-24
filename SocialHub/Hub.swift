@@ -88,8 +88,19 @@ struct Hub: Codable, Identifiable, Hashable {
 
     /// The latest built-in definition of this hub, keeping the person's own server
     /// address for Mastodon.
+    /// Teal, with a compass, like custom hubs in the Android app.
+    static let customGradient = ["009688", "00796B"]
+
     func updatedFromCatalog() -> Hub {
-        guard !isCustom, var latest = HubCatalog.all.first(where: { $0.id == id }) else { return self }
+        if isCustom {
+            // Custom hubs made before the Android-matching style move to it.
+            guard gradient == ["546E7A", "37474F"], glyph == "globe" else { return self }
+            var updated = self
+            updated.gradient = Hub.customGradient
+            updated.glyph = "safari"
+            return updated
+        }
+        guard var latest = HubCatalog.all.first(where: { $0.id == id }) else { return self }
         if id == "mastodon" {
             latest.homeURL = homeURL
             latest.composeTemplate = composeTemplate
@@ -194,8 +205,8 @@ struct Hub: Codable, Identifiable, Hashable {
         Hub(id: "custom-\(UUID().uuidString)",
             name: name,
             homeURL: url.absoluteString,
-            gradient: ["546E7A", "37474F"],
-            glyph: "globe",
+            gradient: Hub.customGradient,
+            glyph: "safari",
             cookieDomain: url.host?.droppingWWW,
             isCustom: true)
     }
@@ -214,21 +225,21 @@ extension String {
 enum HubCatalog {
     static let all: [Hub] = [
         Hub(id: "youtube", name: "YouTube", homeURL: "https://m.youtube.com",
-            gradient: ["E53935", "B71C1C"], glyph: "youtube", glyphStyle: .logo,
+            gradient: ["FF2A2A", "CC0000"], glyph: "youtube", glyphStyle: .logo,
             cookieDomain: "youtube.com", extraDomains: ["google.com"],
             loginCookies: ["LOGIN_INFO", "SAPISID", "__Secure-3PSID"]),
         Hub(id: "tiktok", name: "TikTok", homeURL: "https://www.tiktok.com",
-            gradient: ["1C1C1E", "0A0A0A"], glyph: "tiktok", glyphStyle: .logo,
+            gradient: ["1C1C1E", "000000"], glyph: "tiktok", glyphStyle: .logo,
             cookieDomain: "tiktok.com", loginCookies: ["sessionid", "sid_tt"]),
         Hub(id: "instagram", name: "Instagram", homeURL: "https://www.instagram.com",
-            gradient: ["8E3BC0", "E1306C", "FD1D1D"], glyph: "instagram", glyphStyle: .logo,
+            gradient: ["833AB4", "C13584", "E1306C", "F56040"], glyph: "instagram", glyphStyle: .logo,
             cookieDomain: "instagram.com", loginCookies: ["sessionid", "ds_user_id"]),
         Hub(id: "x", name: "Twitter / X", homeURL: "https://x.com",
             composeTemplate: "https://x.com/intent/post?text={text}",
-            gradient: ["161616", "000000"], glyph: "x", glyphStyle: .logo,
+            gradient: ["1A1A1A", "000000"], glyph: "x", glyphStyle: .logo,
             cookieDomain: "x.com", extraDomains: ["twitter.com"], loginCookies: ["auth_token", "twid"]),
         Hub(id: "facebook", name: "Facebook", homeURL: "https://m.facebook.com",
-            gradient: ["1877F2", "0D57B8"], glyph: "facebook", glyphStyle: .logo,
+            gradient: ["2D88FF", "0866FF"], glyph: "facebook", glyphStyle: .logo,
             cookieDomain: "facebook.com", loginCookies: ["c_user"]),
         Hub(id: "discord", name: "Discord", homeURL: "https://discord.com/app",
             gradient: ["5865F2", "4752C4"], glyph: "discord", glyphStyle: .logo,

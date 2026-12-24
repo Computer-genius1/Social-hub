@@ -92,10 +92,10 @@ struct MegaPostView: View {
         VStack(spacing: 0) {
             HStack(spacing: 18) {
                 Button { close() } label: {
-                    Image(systemName: "xmark").font(.system(size: 22, weight: .medium))
+                    Image(systemName: "xmark").font(.system(size: 20, weight: .regular))
                 }
                 .accessibilityLabel("Close")
-                Text("Mega Post").font(.system(size: 30, weight: .regular))
+                Text("Mega Post").font(.system(size: 24, weight: .regular))
                 Spacer()
             }
             .foregroundStyle(.white)
@@ -136,25 +136,37 @@ struct MegaPostView: View {
 
     private var messageCard: some View {
         HubCard("What do you want to say?") {
-            ZStack(alignment: .topLeading) {
-                TextEditor(text: $draft)
-                    .focused($editorFocused)
-                    .scrollContentBackground(.hidden)
-                    .frame(minHeight: 140)
-                    .padding(8)
-                if draft.isEmpty {
-                    Text(media.isEmpty ? "Type your post once — send it everywhere." : "Add a caption (optional)")
-                        .foregroundStyle(.white.opacity(0.35))
-                        .padding(.horizontal, 13)
-                        .padding(.vertical, 16)
-                        .allowsHitTesting(false)
+            // Material-style text box, as on Android: the hint floats up as a small
+            // purple label once there's text, with an underline below.
+            let hint = media.isEmpty ? "Type your post once — send it everywhere" : "Add a caption (optional)"
+            VStack(alignment: .leading, spacing: 2) {
+                if !draft.isEmpty {
+                    Text(hint)
+                        .font(.caption)
+                        .foregroundStyle(editorFocused ? Color.hubAccent : .white.opacity(0.6))
+                        .padding(.horizontal, 4)
+                        .transition(.opacity)
                 }
+                ZStack(alignment: .topLeading) {
+                    TextEditor(text: $draft)
+                        .focused($editorFocused)
+                        .scrollContentBackground(.hidden)
+                        .frame(minHeight: 120)
+                    if draft.isEmpty {
+                        Text(hint)
+                            .foregroundStyle(.white.opacity(0.4))
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 8)
+                            .allowsHitTesting(false)
+                    }
+                }
+                Rectangle()
+                    .fill(editorFocused ? Color.hubAccent : Color.white.opacity(0.4))
+                    .frame(height: editorFocused ? 2 : 1)
             }
-            .background(RoundedRectangle(cornerRadius: 14).fill(Color.hubField))
-            .overlay(RoundedRectangle(cornerRadius: 14)
-                .strokeBorder(editorFocused ? Color.hubAccent : .clear, lineWidth: 2))
+            .animation(.easeOut(duration: 0.15), value: draft.isEmpty)
             if !trimmedDraft.isEmpty {
-                Label("Ends with “\(Self.watermark)”", systemImage: "signature")
+                Text("Ends with “\(Self.watermark)”")
                     .font(.caption)
                     .foregroundStyle(.white.opacity(0.6))
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -184,12 +196,12 @@ struct MegaPostView: View {
             HStack(spacing: 12) {
                 PhotosPicker(selection: $photoPicks, maxSelectionCount: max(1, 4 - (hasVideo ? 0 : media.count)),
                              matching: .images, photoLibrary: .shared()) {
-                    mediaButtonLabel("Photos", systemImage: "photo.on.rectangle.angled")
+                    mediaButtonLabel("Photos", systemImage: "photo")
                 }
                 .disabled(!hasVideo && media.count >= 4)
                 PhotosPicker(selection: $videoPicks, maxSelectionCount: 1, matching: .videos,
                              preferredItemEncoding: .current, photoLibrary: .shared()) {
-                    mediaButtonLabel("Video", systemImage: "video.fill")
+                    mediaButtonLabel("Video", systemImage: "play.fill")
                 }
             }
             .disabled(loadingMedia)
@@ -217,13 +229,15 @@ struct MegaPostView: View {
         }
     }
 
+    /// Outlined capsule with a purple icon and label, like the Android app's buttons.
     private func mediaButtonLabel(_ title: String, systemImage: String) -> some View {
         Label(title, systemImage: systemImage)
             .font(.subheadline.weight(.semibold))
-            .foregroundStyle(.white)
+            .foregroundStyle(Color.hubAccent)
             .frame(maxWidth: .infinity)
             .padding(.vertical, 12)
-            .background(RoundedRectangle(cornerRadius: 12).fill(Color.hubField))
+            .overlay(Capsule().strokeBorder(Color.white.opacity(0.35), lineWidth: 1))
+            .contentShape(Capsule())
     }
 
     private func thumbnail(_ item: MediaItem) -> some View {
@@ -285,7 +299,7 @@ struct MegaPostView: View {
                     }
                     .font(.subheadline.weight(.semibold))
                 }
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 10)], spacing: 10) {
+                VStack(spacing: 8) {
                     ForEach(store.megaPostHubs) { hub in destinationChip(hub) }
                 }
             }
@@ -332,20 +346,27 @@ struct MegaPostView: View {
         return Button {
             if isOn { selected.remove(hub.id) } else { selected.insert(hub.id) }
         } label: {
-            HStack(spacing: 10) {
-                HubBadge(hub: hub, size: 32)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(hub.name).font(.subheadline.weight(.semibold)).lineLimit(1)
-                    Text(detail.text).font(.caption2).foregroundStyle(detail.color).lineLimit(1)
+            // One full-width row per hub with a checkbox, outlined in purple when
+            // selected, as in the Android app.
+            HStack(spacing: 12) {
+                HubBadge(hub: hub, size: 34)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(hub.name).font(.system(size: 15, weight: .semibold)).lineLimit(1)
+                    Text(detail.text).font(.caption).foregroundStyle(detail.color).lineLimit(1)
                 }
                 Spacer(minLength: 0)
-                Image(systemName: isOn ? "checkmark.circle.fill" : "circle")
-                    .foregroundStyle(isOn ? Color.hubAccent : .secondary)
+                Image(systemName: isOn ? "checkmark.square.fill" : "square")
+                    .font(.system(size: 22))
+                    .symbolRenderingMode(.palette)
+                    .foregroundStyle(isOn ? Color.black : Color.white.opacity(0.7), Color.hubAccent)
+                    .padding(.trailing, 4)
             }
             .foregroundStyle(.white)
-            .padding(10)
-            .background(RoundedRectangle(cornerRadius: 14).fill(isOn ? Color.hubAccent.opacity(0.18) : Color.hubField))
-            .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(isOn ? Color.hubAccent : .clear, lineWidth: 1.5))
+            .padding(.leading, 10)
+            .padding(.trailing, 8)
+            .padding(.vertical, 8)
+            .background(RoundedRectangle(cornerRadius: 14).fill(isOn ? Color.hubAccent.opacity(0.14) : Color.hubField))
+            .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(isOn ? Color.hubAccent : .clear, lineWidth: 2))
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isOn ? .isSelected : [])
@@ -491,7 +512,7 @@ struct MegaPostView: View {
                         composerReloads = 0
                         screen = .guided(0)
                     } label: {
-                        Label("Finish on \(remaining.count) site\(remaining.count == 1 ? "" : "s")", systemImage: "arrow.right.circle.fill")
+                        Text("Finish on \(remaining.count) site\(remaining.count == 1 ? "" : "s")")
                     }
                     .buttonStyle(PrimaryCapsuleButtonStyle())
                 }
@@ -507,7 +528,7 @@ struct MegaPostView: View {
                 }
                 Button("Edit post") { screen = .compose }
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.white.opacity(0.85))
                     .disabled(isSending)
             }
             .padding(.horizontal, 20)

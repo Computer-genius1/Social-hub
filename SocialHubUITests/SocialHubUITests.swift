@@ -18,6 +18,10 @@ final class SocialHubUITests: XCTestCase {
 
     func testHomeScreenShowsDefaultHubs() {
         XCTAssertTrue(element("hub-youtube").waitForExistence(timeout: 10))
+        // Status labels as on Android: hubs start signed out.
+        let notSignedIn = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label CONTAINS %@", "NOT SIGNED IN")).firstMatch
+        XCTAssertTrue(notSignedIn.exists)
         for id in ["tiktok", "instagram", "x", "facebook", "discord"] {
             XCTAssertTrue(element("hub-\(id)").exists, "missing \(id) tile")
         }
@@ -41,7 +45,8 @@ final class SocialHubUITests: XCTestCase {
         XCTAssertTrue(element("add-hub").waitForExistence(timeout: 10))
         element("add-hub").tap()
         XCTAssertTrue(app.staticTexts["Threads"].waitForExistence(timeout: 5))
-        app.buttons["Cancel"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Add Custom Hub"].exists)
+        app.buttons["Close"].firstMatch.tap()
         XCTAssertTrue(element("add-hub").waitForExistence(timeout: 5))
     }
 
@@ -83,5 +88,57 @@ final class SocialHubUITests: XCTestCase {
         close.tap()
         let goneAgain = expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: close)
         wait(for: [goneAgain], timeout: 10)
+    }
+
+    // MARK: - Screenshots for review (saved on the CI machine, not checked)
+
+    private func snap(_ name: String) {
+        let dir = URL(fileURLWithPath: "/tmp/socialhub-shots", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let device = UIDevice.current.userInterfaceIdiom == .pad ? "ipad" : "iphone"
+        try? XCUIScreen.main.screenshot().pngRepresentation
+            .write(to: dir.appendingPathComponent("\(device)-\(name).png"))
+    }
+
+    func testCaptureScreens() {
+        XCTAssertTrue(element("hub-youtube").waitForExistence(timeout: 10))
+        sleep(1)
+        snap("1-home")
+
+        element("settings").tap()
+        XCTAssertTrue(app.staticTexts["Digital Wellbeing"].waitForExistence(timeout: 5))
+        sleep(1)
+        snap("2-settings")
+        app.buttons["Close"].firstMatch.tap()
+
+        app.swipeUp()
+        XCTAssertTrue(element("add-hub").waitForExistence(timeout: 5))
+        snap("3-home-bottom")
+        element("add-hub").tap()
+        XCTAssertTrue(app.staticTexts["Add Custom Hub"].waitForExistence(timeout: 5))
+        sleep(1)
+        snap("4-add-hub")
+        app.buttons["Close"].firstMatch.tap()
+
+        XCTAssertTrue(element("mega-post").waitForExistence(timeout: 5))
+        element("mega-post").tap()
+        let editor = app.textViews.firstMatch
+        XCTAssertTrue(editor.waitForExistence(timeout: 5))
+        editor.tap()
+        editor.typeText("Sunrise hike done before breakfast.")
+        sleep(1)
+        snap("5-mega-post")
+        app.swipeUp()
+        sleep(1)
+        snap("6-mega-post-destinations")
+        app.buttons["Close"].firstMatch.tap()
+
+        app.swipeDown()
+        XCTAssertTrue(element("hub-reddit").waitForExistence(timeout: 5))
+        element("hub-reddit").tap()
+        XCTAssertTrue(element("browser-close").waitForExistence(timeout: 10))
+        sleep(6)
+        snap("7-browser")
+        element("browser-close").tap()
     }
 }

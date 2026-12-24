@@ -114,6 +114,27 @@ final class WebViewModel: NSObject, ObservableObject, WKNavigationDelegate, WKUI
 
     var hasMedia: Bool { !media.isEmpty }
 
+    /// Pull down at the top of the page to reload, like the Android app.
+    func enablePullToRefresh() {
+        guard webView.scrollView.refreshControl == nil else { return }
+        let control = UIRefreshControl()
+        control.tintColor = UIColor(Color.hubAccent)
+        control.addTarget(self, action: #selector(pulledToRefresh(_:)), for: .valueChanged)
+        webView.scrollView.refreshControl = control
+    }
+
+    @objc private func pulledToRefresh(_ control: UIRefreshControl) {
+        webView.reload()
+        // Stop the spinner when loading ends (or after a few seconds at most).
+        Task { @MainActor [weak self] in
+            for _ in 0..<40 {
+                try? await Task.sleep(nanoseconds: 150_000_000)
+                if self?.webView.isLoading == false { break }
+            }
+            control.endRefreshing()
+        }
+    }
+
     /// Called when the hub's screen opens again: lets its videos play.
     func resume() {
         webView.setAllMediaPlaybackSuspended(false, completionHandler: nil)
@@ -647,9 +668,28 @@ struct HubBrowserView: View {
                 }
                 .ignoresSafeArea(edges: [.top, .bottom])
 
+                // Small "open in Safari" button, top right, as on Android (moves left if
+                // the close button has been dragged to the top-right corner).
+                if let current = model.currentURL {
+                    Button { UIApplication.shared.open(current) } label: {
+                        Image(systemName: "square.and.arrow.up")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .frame(width: 40, height: 40)
+                            .background(Circle().fill(.black.opacity(0.5)))
+                            .shadow(color: .black.opacity(0.3), radius: 4, y: 2)
+                    }
+                    .accessibilityLabel("Open in Safari")
+                    .accessibilityIdentifier("browser-open-external")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity,
+                           alignment: corner == .topTrailing ? .topLeading : .topTrailing)
+                    .padding(.top, 8)
+                    .padding(.horizontal, 8)
+                }
+
                 closeButton
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, corner.isTop ? 10 : 6)
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, corner.isTop ? 12 : 10)
                     .offset(dragOffset)
 
                 if showTip {
@@ -678,6 +718,7 @@ struct HubBrowserView: View {
                 }
             }
             model.loadIfNeeded(URL(string: hub.homeURL))
+            model.enablePullToRefresh()
             model.resume()
             if tipsShown < 2 {
                 tipsShown += 1
@@ -698,18 +739,17 @@ struct HubBrowserView: View {
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
             dismiss()
         } label: {
+            // The Android app's close button: a purple floating action button.
             Image(systemName: "xmark")
-                .font(.system(size: 17, weight: .bold))
-                .foregroundStyle(.white)
-                .frame(width: 48, height: 48)
-                .background(Circle().fill(.black.opacity(0.55)))
-                .background(Circle().fill(.ultraThinMaterial))
-                .overlay(Circle().strokeBorder(.white.opacity(0.25), lineWidth: 1))
-                .shadow(color: .black.opacity(0.35), radius: 6, y: 2)
-                .contentShape(Circle())
+                .font(.system(size: 20, weight: .bold))
+                .foregroundStyle(.black)
+                .frame(width: 56, height: 56)
+                .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.hubAccent))
+                .shadow(color: .black.opacity(0.4), radius: 8, y: 4)
+                .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
         .buttonStyle(.plain)
-        .contentShape(.contextMenuPreview, Circle())
+        .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 16, style: .continuous))
         .contextMenu { browserMenuItems }
         .accessibilityLabel("Close \(hub.name)")
         .accessibilityHint("Double-tap to close. Hold for back, reload and more.")

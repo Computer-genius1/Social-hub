@@ -84,28 +84,61 @@ struct LockScreenView: View {
     @State private var wrongCode = false
     @FocusState private var codeFocused: Bool
 
+    @State private var cardShown = false
+
+    private var isBedtime: Bool { lock == .bedtime }
+    /// The Android app's bedtime colours: near-black navy, with a blue accent.
+    private static let bedtimeBlue = Color(hex: "4D6AFF")
+
     var body: some View {
         ZStack {
-            Color.hubBackground.ignoresSafeArea()
-            VStack(spacing: 22) {
-                Spacer()
-                Image(systemName: icon)
-                    .font(.system(size: 64))
-                    .foregroundStyle(Color.hubAccent)
-                Text(title).font(.largeTitle.bold()).multilineTextAlignment(.center)
-                Text(message)
-                    .font(.body)
-                    .foregroundStyle(.white.opacity(0.75))
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 30)
-                Spacer()
-                actions
-                    .padding(.horizontal, 24)
-                    .padding(.bottom, 24)
+            (isBedtime ? Color(hex: "0A0A12") : Color.hubBackground).ignoresSafeArea()
+            GeometryReader { geometry in
+            ScrollView {
+                VStack(spacing: 0) {
+                    Image(systemName: icon)
+                        .font(.system(size: isBedtime ? 84 : 64, weight: isBedtime ? .regular : .semibold))
+                        .foregroundStyle(isBedtime ? Self.bedtimeBlue : Color.hubAccent)
+                        .padding(.bottom, 28)
+                    Text(title)
+                        .font(isBedtime ? .system(size: 32, weight: .bold) : .system(size: 28, weight: .bold))
+                        .tracking(isBedtime ? 3 : 0)
+                        .multilineTextAlignment(.center)
+                        .padding(.bottom, 20)
+                    Text(message)
+                        .font(.body)
+                        .foregroundStyle(.white.opacity(0.8))
+                        .multilineTextAlignment(.center)
+                        .padding(.bottom, isBedtime ? 24 : 28)
+                    if isBedtime {
+                        Text("Reopens at: \(WellbeingManager.timeText(minutesAfterMidnight: wellbeing.bedtimeEnd))")
+                            .font(.headline)
+                            .foregroundStyle(Self.bedtimeBlue)
+                            .padding(.bottom, 28)
+                    }
+                    actions
+                }
+                .foregroundStyle(.white)
+                .padding(36)
+                .frame(maxWidth: .infinity)
+                // A rounded card in the middle of the screen, as on Android.
+                .background(
+                    RoundedRectangle(cornerRadius: 32, style: .continuous)
+                        .fill(isBedtime ? Color(hex: "1A1A2E") : Color.hubCard)
+                        .shadow(color: .black.opacity(0.45), radius: 18, y: 8)
+                )
+                .padding(24)
+                .frame(maxWidth: 520)
+                .frame(maxWidth: .infinity)
+                .scaleEffect(cardShown ? 1 : 0.9)
+                .opacity(cardShown ? 1 : 0)
+                // Centred when it fits; scrolls when it doesn't (large text sizes).
+                .frame(minHeight: geometry.size.height)
             }
-            .foregroundStyle(.white)
+            }
         }
         .onAppear {
+            withAnimation(.easeOut(duration: 0.4)) { cardShown = true }
             if lock == .passcode { wellbeing.authenticate() }
         }
     }
@@ -113,15 +146,15 @@ struct LockScreenView: View {
     private var icon: String {
         switch lock {
         case .passcode: return "lock.fill"
-        case .bedtime: return "moon.zzz.fill"
+        case .bedtime: return "power"
         case .timeLimit: return "hourglass"
         }
     }
 
     private var title: String {
         switch lock {
-        case .passcode: return "Social Hub is locked"
-        case .bedtime: return "It's bedtime"
+        case .passcode: return "Social Hub is Locked"
+        case .bedtime: return "TIME FOR BED"
         case .timeLimit: return "Time's up for today"
         }
     }
@@ -131,7 +164,7 @@ struct LockScreenView: View {
         case .passcode:
             return "Unlock with Face ID, Touch ID or your iPhone passcode."
         case .bedtime:
-            return "Social Hub is resting until \(WellbeingManager.timeText(minutesAfterMidnight: wellbeing.bedtimeEnd)). Get some sleep!"
+            return "It is time for bed. This app is now locked until morning to help you get some rest."
         case .timeLimit:
             return "You've used Social Hub for \(wellbeing.usageMinutes) minutes today. Your daily limit is \(wellbeing.timeLimitMinutes) minutes."
         }
@@ -142,7 +175,7 @@ struct LockScreenView: View {
         switch lock {
         case .passcode:
             Button("Unlock") { wellbeing.authenticate() }
-                .buttonStyle(PrimaryCapsuleButtonStyle())
+                .buttonStyle(PrimaryCapsuleButtonStyle(cornerRadius: 16))
         case .bedtime, .timeLimit:
             if wellbeing.hasParentalPasscode && !parentApproved {
                 parentCodeEntry
@@ -224,3 +257,4 @@ struct LockScreenView: View {
         parentApproved = false
     }
 }
+
