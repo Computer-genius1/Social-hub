@@ -29,8 +29,12 @@ extension Color {
 /// Big purple capsule button used for primary actions (matches "Save Settings").
 struct PrimaryCapsuleButtonStyle: ButtonStyle {
     /// nil draws a capsule; a number draws a rounded rectangle (Android's dialog buttons).
-    var cornerRadius: CGFloat? = nil
+    var cornerRadius: CGFloat?
     @Environment(\.isEnabled) private var isEnabled
+
+    init(cornerRadius: CGFloat? = nil) {
+        self.cornerRadius = cornerRadius
+    }
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label

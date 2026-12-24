@@ -94,47 +94,47 @@ struct LockScreenView: View {
         ZStack {
             (isBedtime ? Color(hex: "0A0A12") : Color.hubBackground).ignoresSafeArea()
             GeometryReader { geometry in
-            ScrollView {
-                VStack(spacing: 0) {
-                    Image(systemName: icon)
-                        .font(.system(size: isBedtime ? 84 : 64, weight: isBedtime ? .regular : .semibold))
-                        .foregroundStyle(isBedtime ? Self.bedtimeBlue : Color.hubAccent)
-                        .padding(.bottom, 28)
-                    Text(title)
-                        .font(isBedtime ? .system(size: 32, weight: .bold) : .system(size: 28, weight: .bold))
-                        .tracking(isBedtime ? 3 : 0)
-                        .multilineTextAlignment(.center)
-                        .padding(.bottom, 20)
-                    Text(message)
-                        .font(.body)
-                        .foregroundStyle(.white.opacity(0.8))
-                        .multilineTextAlignment(.center)
-                        .padding(.bottom, isBedtime ? 24 : 28)
-                    if isBedtime {
-                        Text("Reopens at: \(WellbeingManager.timeText(minutesAfterMidnight: wellbeing.bedtimeEnd))")
-                            .font(.headline)
-                            .foregroundStyle(Self.bedtimeBlue)
+                ScrollView {
+                    VStack(spacing: 0) {
+                        Image(systemName: icon)
+                            .font(.system(size: isBedtime ? 84 : 64, weight: isBedtime ? .regular : .semibold))
+                            .foregroundStyle(isBedtime ? Self.bedtimeBlue : Color.hubAccent)
                             .padding(.bottom, 28)
+                        Text(title)
+                            .font(isBedtime ? .system(size: 32, weight: .bold) : .system(size: 28, weight: .bold))
+                            .tracking(isBedtime ? 3 : 0)
+                            .multilineTextAlignment(.center)
+                            .padding(.bottom, 20)
+                        Text(message)
+                            .font(.body)
+                            .foregroundStyle(.white.opacity(0.8))
+                            .multilineTextAlignment(.center)
+                            .padding(.bottom, isBedtime ? 24 : 28)
+                        if isBedtime {
+                            Text("Reopens at: \(WellbeingManager.timeText(minutesAfterMidnight: wellbeing.bedtimeEnd))")
+                                .font(.headline)
+                                .foregroundStyle(Self.bedtimeBlue)
+                                .padding(.bottom, 28)
+                        }
+                        actions
                     }
-                    actions
+                    .foregroundStyle(.white)
+                    .padding(36)
+                    .frame(maxWidth: .infinity)
+                    // A rounded card in the middle of the screen, as on Android.
+                    .background(
+                        RoundedRectangle(cornerRadius: 32, style: .continuous)
+                            .fill(isBedtime ? Color(hex: "1A1A2E") : Color.hubCard)
+                            .shadow(color: .black.opacity(0.45), radius: 18, y: 8)
+                    )
+                    .padding(24)
+                    .frame(maxWidth: 520)
+                    .frame(maxWidth: .infinity)
+                    .scaleEffect(cardShown ? 1 : 0.9)
+                    .opacity(cardShown ? 1 : 0)
+                    // Centred when it fits; scrolls when it doesn't (large text sizes).
+                    .frame(minHeight: geometry.size.height)
                 }
-                .foregroundStyle(.white)
-                .padding(36)
-                .frame(maxWidth: .infinity)
-                // A rounded card in the middle of the screen, as on Android.
-                .background(
-                    RoundedRectangle(cornerRadius: 32, style: .continuous)
-                        .fill(isBedtime ? Color(hex: "1A1A2E") : Color.hubCard)
-                        .shadow(color: .black.opacity(0.45), radius: 18, y: 8)
-                )
-                .padding(24)
-                .frame(maxWidth: 520)
-                .frame(maxWidth: .infinity)
-                .scaleEffect(cardShown ? 1 : 0.9)
-                .opacity(cardShown ? 1 : 0)
-                // Centred when it fits; scrolls when it doesn't (large text sizes).
-                .frame(minHeight: geometry.size.height)
-            }
             }
         }
         .onAppear {

@@ -50,17 +50,24 @@ struct AuroraSplash: View {
 struct WelcomeView: View {
     @Environment(\.dismiss) private var dismiss
 
-    private let features: [(String, String, String)] = [
-        ("square.grid.2x2.fill", "All your networks in one place",
-         "YouTube, TikTok, Instagram, Twitter / X, Facebook, Discord and Reddit, and you stay signed in."),
-        ("paperplane.fill", "Mega Post",
-         "Write once and post everywhere, with photos or a video. Some networks post instantly with one-tap posting."),
-        ("plus.circle.fill", "Add any hub",
-         "More networks, or any website you like."),
-        ("lock.fill", "Security & privacy",
-         "Passcode Lock with Face ID, and your sign-ins stay on this device."),
-        ("hourglass", "Digital Wellbeing",
-         "Daily time limits, stretch reminders, Bedtime Lock and parental controls."),
+    private struct Feature: Identifiable {
+        let symbol: String
+        let title: String
+        let detail: String
+        var id: String { title }
+    }
+
+    private let features: [Feature] = [
+        Feature(symbol: "square.grid.2x2.fill", title: "All your networks in one place",
+                detail: "YouTube, TikTok, Instagram, Twitter / X, Facebook, Discord and Reddit, and you stay signed in."),
+        Feature(symbol: "paperplane.fill", title: "Mega Post",
+                detail: "Write once and post everywhere, with photos or a video. Some networks post instantly with one-tap posting."),
+        Feature(symbol: "plus.circle.fill", title: "Add any hub",
+                detail: "More networks, or any website you like."),
+        Feature(symbol: "lock.fill", title: "Security & privacy",
+                detail: "Passcode Lock with Face ID, and your sign-ins stay on this device."),
+        Feature(symbol: "hourglass", title: "Digital Wellbeing",
+                detail: "Daily time limits, stretch reminders, Bedtime Lock and parental controls."),
     ]
 
     var body: some View {
@@ -81,15 +88,15 @@ struct WelcomeView: View {
                         .font(.subheadline)
                         .foregroundStyle(.white.opacity(0.7))
                     VStack(alignment: .leading, spacing: 16) {
-                        ForEach(features, id: \.1) { symbol, title, detail in
+                        ForEach(features) { feature in
                             HStack(alignment: .top, spacing: 14) {
-                                Image(systemName: symbol)
+                                Image(systemName: feature.symbol)
                                     .font(.system(size: 20))
                                     .foregroundStyle(Color.hubAccent)
                                     .frame(width: 28)
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text(title).font(.headline)
-                                    Text(detail).font(.subheadline).foregroundStyle(.white.opacity(0.7))
+                                    Text(feature.title).font(.headline)
+                                    Text(feature.detail).font(.subheadline).foregroundStyle(.white.opacity(0.7))
                                 }
                             }
                         }
