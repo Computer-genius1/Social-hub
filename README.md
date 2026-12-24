@@ -61,3 +61,7 @@ CI builds the app, launches it in a simulator to catch launch crashes, and runs 
 
 ## Trademarks
 Platform logos come from [Simple Icons](https://simpleicons.org) (CC0). The logos and names are trademarks of their owners; Social Hub isn't affiliated with or endorsed by them.
+
+## Publishing to the App Store
+See `AppStore/` for the listing text, notes for App Review and the privacy policy page. The **App Store** workflow (`.github/workflows/app-store.yml`, started by hand) builds the App Store version, signs it with an App Store Connect API key and uploads it to TestFlight, and can take the store screenshots. The App Store version (compilation condition `APP_STORE`, see `SocialHub/StoreBuild.swift`) uses neutral tile icons and app icon instead of the platforms' logos, and offers one-tap posting only for Bluesky, Mastodon and Discord, because App Review rejects other companies' logos and setup steps that need a developer account. Sideloaded builds are unchanged.
+

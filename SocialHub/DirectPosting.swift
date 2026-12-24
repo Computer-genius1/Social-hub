@@ -145,6 +145,7 @@ final class DirectAccounts: ObservableObject {
     }
 
     func isConnected(_ service: DirectService) -> Bool {
+        guard service.isAvailable else { return false }
         switch service {
         case .bluesky: return data.bluesky != nil
         case .mastodon: return data.mastodon != nil

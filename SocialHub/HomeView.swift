@@ -323,6 +323,10 @@ struct HubGlyph: View {
                         .foregroundStyle(base)
                         .offset(y: size * 0.04)
                 }
+            case .logo where !StoreBuild.usesBrandLogos:
+                Image(systemName: NeutralGlyph.symbol(for: hub.id) ?? "globe")
+                    .font(.system(size: size * 0.6, weight: .bold))
+                    .foregroundStyle(foreground)
             case .logo:
                 if hub.glyph == "tiktok" {
                     // TikTok in its own colours (white with cyan and red edges), as on Android.

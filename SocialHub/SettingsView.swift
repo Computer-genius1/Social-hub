@@ -145,7 +145,7 @@ struct SettingsView: View {
             Text("Mega Post sends to these instantly, with your text, photos and video.")
                 .font(.subheadline)
                 .foregroundStyle(.white.opacity(0.65))
-            ForEach(DirectService.allCases) { service in
+            ForEach(DirectService.available) { service in
                 HStack {
                     Text(service.displayName).foregroundStyle(.white)
                     Spacer()

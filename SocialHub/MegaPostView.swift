@@ -308,7 +308,7 @@ struct MegaPostView: View {
                     Image(systemName: "bolt.fill").foregroundStyle(Color.hubAccent)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("One-tap posting").font(.subheadline.weight(.semibold)).foregroundStyle(.white)
-                        Text("Bluesky, Mastodon, Discord, X, YouTube, TikTok and Instagram can post instantly.")
+                        Text("\(DirectService.availableNames) can post instantly.")
                             .font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer(minLength: 0)

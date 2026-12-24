@@ -12,12 +12,14 @@ struct OneTapAccountsView: View {
         NavigationStack {
             List {
                 Section {
-                    Text("These networks post instantly when you tap Post in Mega Post, with your text, photos and video. Nothing opens; it's sent straight from Social Hub. X, YouTube, TikTok and Instagram need a free developer app of your own, and each setup screen walks you through it.")
+                    Text(StoreBuild.isAppStore
+                         ? "These networks post instantly when you tap Post in Mega Post, with your text, photos and video. Nothing opens; it's sent straight from Social Hub."
+                         : "These networks post instantly when you tap Post in Mega Post, with your text, photos and video. Nothing opens; it's sent straight from Social Hub. X, YouTube, TikTok and Instagram need a free developer app of your own, and each setup screen walks you through it.")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
                 Section("Instant posting") {
-                    ForEach(DirectService.allCases) { service in
+                    ForEach(DirectService.available) { service in
                         NavigationLink {
                             setupView(for: service)
                         } label: {
@@ -38,7 +40,9 @@ struct OneTapAccountsView: View {
                     }
                 }
                 Section {
-                    Text("Facebook and Threads only let apps they have reviewed post for you, and TikTok and Instagram photo posts need a web server. For those, Mega Post opens each site with your text and media already loaded, so you only tap its Post button.")
+                    Text(StoreBuild.isAppStore
+                         ? "For every other network, Mega Post opens its site with your text and media already loaded, so you only tap its Post button."
+                         : "Facebook and Threads only let apps they have reviewed post for you, and TikTok and Instagram photo posts need a web server. For those, Mega Post opens each site with your text and media already loaded, so you only tap its Post button.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 } header: {
