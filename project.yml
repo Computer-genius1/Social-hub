@@ -1,4 +1,10 @@
 name: SocialHub
+# "AppStore" is the configuration Xcode's Product → Archive uses: the App Store
+# version (see SocialHub/StoreBuild.swift). Debug and Release are the sideload builds.
+configs:
+  Debug: debug
+  Release: release
+  AppStore: release
 options:
   bundleIdPrefix: com.computergenius
   deploymentTarget:
@@ -10,6 +16,9 @@ settings:
     MARKETING_VERSION: "1.0"
     CURRENT_PROJECT_VERSION: "1"
     PRODUCT_BUNDLE_IDENTIFIER: com.computergenius.socialhub
+    # Your Apple developer team, so Xcode's automatic signing picks it by itself.
+    DEVELOPMENT_TEAM: 3P76TZ5MC4
+    CODE_SIGN_STYLE: Automatic
     GENERATE_INFOPLIST_FILE: YES
     ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
     ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
@@ -22,6 +31,10 @@ settings:
     INFOPLIST_KEY_UIStatusBarStyle: UIStatusBarStyleLightContent
     INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: UIInterfaceOrientationPortrait
     INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
+  configs:
+    AppStore:
+      SWIFT_ACTIVE_COMPILATION_CONDITIONS: APP_STORE
+      ASSETCATALOG_COMPILER_APPICON_NAME: AppIconStore
 targets:
   SocialHub:
     type: application
@@ -60,4 +73,4 @@ schemes:
       targets:
         - SocialHubUITests
     archive:
-      config: Release
+      config: AppStore

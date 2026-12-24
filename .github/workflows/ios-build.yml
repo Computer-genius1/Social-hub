@@ -41,6 +41,20 @@ jobs:
             -derivedDataPath build/DerivedData \
             CODE_SIGNING_ALLOWED=NO \
             build
+      # The configuration Xcode's Product → Archive uses (App Store version).
+      - name: Build App Store version
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project SocialHub.xcodeproj \
+            -scheme SocialHub \
+            -sdk iphonesimulator \
+            -configuration AppStore \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build/DerivedDataStore \
+            CODE_SIGNING_ALLOWED=NO \
+            build 2>&1 | grep -E "error:|warning:.*SocialHub/|BUILD (SUCCEEDED|FAILED)"
+
       - name: Upload simulator app
         if: success()
         uses: actions/upload-artifact@v4
